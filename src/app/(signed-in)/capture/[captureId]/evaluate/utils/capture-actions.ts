@@ -26,6 +26,7 @@ import {
   reviewMetricsSchema,
   reviewSummarySchema,
 } from "@/lib/actions/review-internal";
+import { optionalReviewMetrics } from "@/lib/actions/review-metrics";
 
 /*
  * Verdict actions for the two-stage review:
@@ -152,10 +153,15 @@ export async function validateApprovePermissions(
 /**
  * Marks a REVIEWING or REVIEWED capture approved after the browser built its
  * trace, and logs a FINAL approval. Admin only.
+ *
+ * `metrics` (how long the admin had the capture open) is optional: without
+ * valid metrics the approval still goes through and the log row has no
+ * duration.
  */
 export async function approveCapture(
   captureId: unknown,
   summary: unknown,
+  metrics?: unknown,
 ): Promise<ActionPayload<null>> {
   const id = objectIdSchema.safeParse(captureId);
   const parsedSummary = reviewSummarySchema.safeParse(summary);
@@ -203,6 +209,7 @@ export async function approveCapture(
       stage: ReviewStage.FINAL,
       selfReview: capture.userId === session.user.id,
       summary: parsedSummary.data,
+      metrics: optionalReviewMetrics(metrics),
       fixedKinds: editedAtFinal ? [FINAL_EDIT_KIND] : [],
     });
     return { ok: true, message: "Capture approved.", data: null };
@@ -428,12 +435,14 @@ export async function takeOverCapture(
 
 /**
  * Admin denies a REVIEWED capture: back to the owner with feedback. The
- * reviewer's approval for this round is marked overturned.
+ * reviewer's approval for this round is marked overturned. `metrics` is
+ * optional, as in `approveCapture`.
  */
 export async function finalDeny(
   captureId: unknown,
   feedback: unknown,
   summary: unknown,
+  metrics?: unknown,
 ): Promise<ActionPayload<null>> {
   const id = objectIdSchema.safeParse(captureId);
   const f = feedbackSchema.safeParse(feedback);
@@ -470,6 +479,7 @@ export async function finalDeny(
       stage: ReviewStage.FINAL,
       selfReview: capture.userId === session.user.id,
       summary: s.data,
+      metrics: optionalReviewMetrics(metrics),
     });
     return { ok: true, message: "Capture denied.", data: null };
   } catch (err) {
