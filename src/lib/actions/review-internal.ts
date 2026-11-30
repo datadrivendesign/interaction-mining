@@ -22,6 +22,7 @@ import {
   traceFromDraft,
 } from "@/app/(signed-in)/capture/[captureId]/edit/components/types";
 import { getTraceCompletenessIssues } from "@/app/(signed-in)/capture/[captureId]/edit/util/trace-validation";
+import type { ReviewMetrics } from "./review-metrics";
 
 // ---------------------------------------------------------------------------
 // Review log
@@ -41,19 +42,8 @@ export const reviewSummarySchema = z
 
 export type ReviewSummary = z.infer<typeof reviewSummarySchema>;
 
-/** Reviewer-side measurements sent with a REVIEWER verdict. */
-export const reviewMetricsSchema = z
-  .object({
-    // Capped at a day: a tab left open overnight is not a review duration.
-    reviewDurationMs: z
-      .number()
-      .int()
-      .nonnegative()
-      .max(24 * 60 * 60 * 1000),
-  })
-  .strict();
-
-export type ReviewMetrics = z.infer<typeof reviewMetricsSchema>;
+// Defined in a module without server-only imports so it can be unit tested.
+export { reviewMetricsSchema, type ReviewMetrics } from "./review-metrics";
 
 /**
  * `fixedKinds` value on a FINAL approval when the admin changed the draft at

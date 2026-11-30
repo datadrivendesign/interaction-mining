@@ -164,6 +164,9 @@ export function useReviewVerdictActions({
       if (!draftVersion) {
         throw new Error("No draft saved. Send back to worker.");
       }
+      // Read before publishing starts, so rendering and uploading the trace
+      // is not counted as time spent reviewing.
+      const metrics = reviewMetrics();
       const permission = await validateApprovePermissions(
         capture.id,
         draftVersion,
@@ -177,7 +180,11 @@ export function useReviewVerdictActions({
       if (!saveRes.ok) {
         throw new Error(saveRes.message);
       }
-      const approveRes = await approveCapture(capture.id, approvalSummary());
+      const approveRes = await approveCapture(
+        capture.id,
+        approvalSummary(),
+        metrics,
+      );
       if (!approveRes.ok) {
         throw new Error(approveRes.message);
       }
@@ -232,12 +239,17 @@ export function useReviewVerdictActions({
 
       const res =
         mode === "final"
-          ? await finalDeny(capture.id, feedbackFields, summary)
+          ? await finalDeny(
+              capture.id,
+              feedbackFields,
+              summary,
+              reviewMetrics(),
+            )
           : await sendBack(
               capture.id,
               feedbackFields,
               summary,
-              mode === "review" ? reviewMetrics() : undefined,
+              reviewMetrics(),
             );
       if (!res.ok) {
         throw new Error(res.message);
