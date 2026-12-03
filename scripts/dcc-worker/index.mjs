@@ -42,6 +42,9 @@ for (const [name, value] of Object.entries({ DCC_CLI_PATH, DCC_AUTH_TOKEN, CALLB
 // posted as-is and the viewer shows the metrics without the model's reading.
 async function runAndAssess(job) {
   const run = await runCrawl(job);
+  console.log(
+    `dcc-worker: crawl ${job.crawlRequestId} (${job.targetInput}) -> ${run.status}${run.error ? `: ${run.error}` : ""}`,
+  );
   // The judge reads the target line; name the app rather than its bundle id.
   const app = run.result?.app;
   const assessJob = app && typeof app.name === "string" ? { ...job, targetInput: `${app.name} (iOS app ${app.bundleId})` } : job;
