@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+import { describeUrlTarget, isWebsiteUrl } from "@/lib/crawl-target";
 import { UsabilityPanel } from "./usability-panel";
 
 interface CrawlTraceViewerProps {
@@ -124,6 +125,16 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
   const hasSteps = steps.length > 0;
   const activeStep: CrawlStep | undefined = steps[activeStepIndex];
   const usability = trace?.usability ?? null;
+  // URL-type rows hold both websites and iOS apps (a bundle id or an App
+  // Store link); only a real link gets an anchor.
+  const urlTarget =
+    crawlRequest.targetType === "URL" ? describeUrlTarget(crawlRequest.targetInput) : null;
+  const targetKindLabel = urlTarget ? urlTarget.label : "Android app";
+  const targetHref = urlTarget
+    ? urlTarget.href
+    : isWebsiteUrl(crawlRequest.targetInput)
+      ? crawlRequest.targetInput
+      : null;
 
   // Highest issue severity the judge attached to each step (by step index),
   // so the timeline can mark where the feedback points.
@@ -274,7 +285,7 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
                 <div className="flex items-center gap-2 flex-wrap">
                   {renderStatusBadge()}
                   <Badge variant="secondary" className="font-normal text-xs">
-                    {crawlRequest.targetType}
+                    {targetKindLabel}
                   </Badge>
                   {durationStr !== "—" && (
                     <Badge variant="outline" className="text-xs text-muted-foreground gap-1">
@@ -293,15 +304,19 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
                 </h1>
                 <div className="flex items-center gap-1.5 text-xs sm:text-sm text-muted-foreground">
                   <span>Target:</span>
-                  <a
-                    href={crawlRequest.targetInput}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-primary hover:underline inline-flex items-center gap-1 font-mono break-all"
-                  >
-                    {crawlRequest.targetInput}
-                    <ExternalLink className="size-3 shrink-0" />
-                  </a>
+                  {targetHref ? (
+                    <a
+                      href={targetHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-primary hover:underline inline-flex items-center gap-1 font-mono break-all"
+                    >
+                      {crawlRequest.targetInput}
+                      <ExternalLink className="size-3 shrink-0" />
+                    </a>
+                  ) : (
+                    <span className="font-mono break-all text-foreground">{crawlRequest.targetInput}</span>
+                  )}
                 </div>
               </div>
             </div>
@@ -376,7 +391,7 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
                   </h2>
                   <p className="text-sm text-muted-foreground">
                     {crawlRequest.status === "QUEUED" && crawlRequest.targetType !== "URL"
-                      ? "App targets are not run automatically yet: only website URLs are handed to the DCC worker. This request stays queued until a device worker picks it up."
+                      ? "Android app targets are not run automatically yet: only websites and iOS apps are handed to the DCC worker. This request stays queued until an Android device worker picks it up."
                       : "The DCC crawler is actively processing this task. Screenshots, step-by-step reasoning and the usability assessment will appear here as soon as they are available."}
                   </p>
                 </div>

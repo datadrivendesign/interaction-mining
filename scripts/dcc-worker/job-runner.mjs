@@ -3,6 +3,41 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 /**
+ * @typedef {{kind: "web"} | {kind: "ios", udid: string, wdaUrl: string}} RunTarget
+ */
+
+/**
+ * The `dcc run` argument list for one job. A web target drives the URL in a
+ * browser; an iOS target drives whatever is on the lab phone's screen over
+ * WebDriverAgent (the caller launches the app first — see ios-runner.mjs).
+ * @param {{crawlRequestId: string, targetInput: string, description: string}} job
+ * @param {{dccCliPath: string, maxSteps?: number, maxMs?: number, model?: string, target?: RunTarget}} opts
+ * @param {string} traceDir
+ * @returns {string[]}
+ */
+export function buildRunArgs(job, opts, traceDir) {
+  const maxSteps = opts.maxSteps ?? 12;
+  const maxMs = opts.maxMs ?? 600000;
+  const model = opts.model ?? "qwen3.8:27b";
+  const target = opts.target ?? { kind: "web" };
+  const where =
+    target.kind === "ios"
+      ? ["--target", `ios-device:${target.udid}`, "--wda-url", target.wdaUrl]
+      : ["--target", "web", "--url", job.targetInput];
+  return [
+    opts.dccCliPath,
+    "run",
+    ...where,
+    "--goal", job.description,
+    "--brain", "qwen",
+    "--model", model,
+    "--trace-dir", traceDir,
+    "--max-steps", String(maxSteps),
+    "--max-ms", String(maxMs),
+  ];
+}
+
+/**
  * Runs `dcc run` for one crawl request and resolves with its outcome, read
  * from the trace directory's result.json once the process exits.
  * @param {{crawlRequestId: string, targetInput: string, description: string}} job
@@ -12,34 +47,21 @@ import path from "node:path";
  *   maxSteps?: number,
  *   maxMs?: number,
  *   model?: string,
+ *   target?: RunTarget,
  *   spawnFn?: typeof spawn,
  *   readFileFn?: typeof readFile,
  * }} opts
- * @returns {Promise<{status: string, error?: string, traceDir: string}>}
+ * @returns {Promise<{status: string, error?: string, traceDir: string, result?: Record<string, unknown>}>}
  */
 export async function runJob(job, opts) {
   const spawnFn = opts.spawnFn ?? spawn;
   const readFileFn = opts.readFileFn ?? readFile;
-  const maxSteps = opts.maxSteps ?? 12;
-  const maxMs = opts.maxMs ?? 600000;
-  const model = opts.model ?? "qwen3.8:27b";
   const traceDir = path.join(
     opts.traceRoot,
     `crawl-${job.crawlRequestId}-${Date.now()}`,
   );
 
-  const args = [
-    opts.dccCliPath,
-    "run",
-    "--target", "web",
-    "--url", job.targetInput,
-    "--goal", job.description,
-    "--brain", "qwen",
-    "--model", model,
-    "--trace-dir", traceDir,
-    "--max-steps", String(maxSteps),
-    "--max-ms", String(maxMs),
-  ];
+  const args = buildRunArgs(job, opts, traceDir);
 
   await new Promise((resolve) => {
     const child = spawnFn("node", args, { stdio: "inherit" });

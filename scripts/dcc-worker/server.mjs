@@ -1,60 +1,33 @@
 import { createServer } from "node:http";
+import { classifyTarget, isPrivateOrLoopbackHost } from "./target.mjs";
+
+// Kept as an export here for callers that imported it from server.mjs; the
+// check itself now lives with the target classifier.
+export { isPrivateOrLoopbackHost };
 
 /**
- * Rejects literal loopback/private IPs and well-known internal hostnames.
- *
- * NOTE: this is a literal string check only — it does not resolve DNS, so a
- * hostname that *resolves* to a private address at request time (DNS
- * rebinding) is not caught here. Closing that gap would require a
- * resolve-then-check approach; out of scope for now.
- *
- * @param {string} hostname
- * @returns {boolean}
- */
-export function isPrivateOrLoopbackHost(hostname) {
-  const host = hostname.toLowerCase();
-  if (host === "localhost" || host === "127.0.0.1" || host === "::1") {
-    return true;
-  }
-  return (
-    /^127\./.test(host) ||
-    /^10\./.test(host) ||
-    /^192\.168\./.test(host) ||
-    /^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(host) ||
-    /^169\.254\./.test(host)
-  );
-}
-
-/**
- * Validates that targetInput is an http(s) URL that isn't a Play Store
- * listing (V1 handles URL targets only) and isn't targeting private/internal
- * address space.
+ * Why a targetInput cannot be dispatched, or null when it can. Websites are
+ * always accepted; iOS targets (a bundle id or an App Store link) only when
+ * this worker has a phone configured. Play Store listings and private hosts
+ * are never accepted.
  * @param {string} targetInput
- * @returns {boolean}
+ * @param {boolean} iosEnabled
+ * @returns {string | null}
  */
-function isDispatchableTarget(targetInput) {
-  let url;
-  try {
-    url = new URL(targetInput);
-  } catch {
-    return false;
+export function dispatchProblem(targetInput, iosEnabled) {
+  const target = classifyTarget(targetInput);
+  if (target === null) return "Invalid dispatch payload";
+  if (target.kind === "ios" && !iosEnabled) {
+    return "iOS targets are not enabled on this worker";
   }
-  if (url.protocol !== "http:" && url.protocol !== "https:") {
-    return false;
-  }
-  if (url.hostname.toLowerCase() === "play.google.com") {
-    return false;
-  }
-  if (isPrivateOrLoopbackHost(url.hostname)) {
-    return false;
-  }
-  return true;
+  return null;
 }
 
 /**
  * @param {{
  *   authToken: string,
  *   enqueue: (job: {crawlRequestId: string, targetInput: string, description: string}) => void,
+ *   iosEnabled?: boolean,
  * }} deps
  * @returns {import("node:http").Server}
  */
@@ -87,17 +60,19 @@ export function createDccWorkerServer(deps) {
       }
 
       const { crawlRequestId, targetInput, description } = payload ?? {};
-      const isValid =
+      const isShaped =
         typeof crawlRequestId === "string" &&
         crawlRequestId.length > 0 &&
         typeof targetInput === "string" &&
-        isDispatchableTarget(targetInput) &&
         typeof description === "string" &&
         description.length > 0;
+      const problem = isShaped
+        ? dispatchProblem(targetInput, deps.iosEnabled === true)
+        : "Invalid dispatch payload";
 
-      if (!isValid) {
+      if (problem !== null) {
         res.writeHead(400, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ error: "Invalid dispatch payload" }));
+        res.end(JSON.stringify({ error: problem }));
         return;
       }
 

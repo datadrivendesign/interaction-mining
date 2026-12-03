@@ -1,4 +1,6 @@
 import { runJob } from "./job-runner.mjs";
+import { runIosJob } from "./ios-runner.mjs";
+import { classifyTarget } from "./target.mjs";
 import { assessUsability } from "./usability.mjs";
 import { postCompletion } from "./callback.mjs";
 import { JobQueue } from "./queue.mjs";
@@ -18,6 +20,15 @@ const OLLAMA_URL = process.env.OLLAMA_URL ?? "http://localhost:11434";
 // DCC_ASSESS_USABILITY=false to skip the assessment entirely.
 const DCC_JUDGE_MODEL = process.env.DCC_JUDGE_MODEL ?? "gemma4:31b";
 const ASSESS_USABILITY = process.env.DCC_ASSESS_USABILITY !== "false";
+// The lab iPhone. Setting its udid enables iOS targets (a bundle id or an App
+// Store link): the worker checks the app is installed, installs it when it is
+// not (free apps only; DCC_IOS_INSTALL=false turns that off), launches it and
+// runs `dcc run` against the phone over the WebDriverAgent at DCC_WDA_URL.
+// DCC_PHONE_LOCK is the file that reserves the phone (default ~/.dcc/phone.lock).
+const DCC_IOS_UDID = process.env.DCC_IOS_UDID;
+const DCC_WDA_URL = process.env.DCC_WDA_URL ?? "http://127.0.0.1:8100";
+const DCC_IOS_INSTALL = process.env.DCC_IOS_INSTALL !== "false";
+const DCC_PHONE_LOCK = process.env.DCC_PHONE_LOCK;
 
 for (const [name, value] of Object.entries({ DCC_CLI_PATH, DCC_AUTH_TOKEN, CALLBACK_BASE_URL })) {
   if (!value) {
@@ -30,10 +41,13 @@ for (const [name, value] of Object.entries({ DCC_CLI_PATH, DCC_AUTH_TOKEN, CALLB
 // its usability. A judge failure never fails the job: the run's result is
 // posted as-is and the viewer shows the metrics without the model's reading.
 async function runAndAssess(job) {
-  const run = await runJob(job, { dccCliPath: DCC_CLI_PATH, traceRoot: TRACE_ROOT, model: DCC_BRAIN_MODEL });
+  const run = await runCrawl(job);
+  // The judge reads the target line; name the app rather than its bundle id.
+  const app = run.result?.app;
+  const assessJob = app && typeof app.name === "string" ? { ...job, targetInput: `${app.name} (iOS app ${app.bundleId})` } : job;
   let usability = null;
   try {
-    usability = await assessUsability(job, run, {
+    usability = await assessUsability(assessJob, run, {
       enabled: ASSESS_USABILITY,
       ollamaUrl: OLLAMA_URL,
       model: DCC_JUDGE_MODEL,
@@ -43,6 +57,21 @@ async function runAndAssess(job) {
   }
   if (!usability || !run.result) return run;
   return { ...run, result: { ...run.result, usability } };
+}
+
+// Websites run in a browser on this machine; iOS targets run on the lab phone.
+function runCrawl(job) {
+  const base = { dccCliPath: DCC_CLI_PATH, traceRoot: TRACE_ROOT, model: DCC_BRAIN_MODEL };
+  if (classifyTarget(job.targetInput)?.kind === "ios") {
+    return runIosJob(job, {
+      ...base,
+      udid: DCC_IOS_UDID,
+      wdaUrl: DCC_WDA_URL,
+      install: DCC_IOS_INSTALL,
+      ...(DCC_PHONE_LOCK ? { lockPath: DCC_PHONE_LOCK } : {}),
+    });
+  }
+  return runJob(job, base);
 }
 
 const queue = new JobQueue({
@@ -57,8 +86,14 @@ const queue = new JobQueue({
 const server = createDccWorkerServer({
   authToken: DCC_AUTH_TOKEN,
   enqueue: (job) => queue.enqueue(job),
+  iosEnabled: Boolean(DCC_IOS_UDID),
 });
 
 server.listen(PORT, () => {
   console.log(`dcc-worker listening on :${PORT}`);
+  console.log(
+    DCC_IOS_UDID
+      ? `dcc-worker: iOS targets enabled on device ${DCC_IOS_UDID} (WDA ${DCC_WDA_URL}, auto-install ${DCC_IOS_INSTALL ? "on" : "off"})`
+      : "dcc-worker: iOS targets disabled (set DCC_IOS_UDID to the lab phone's udid to enable them)",
+  );
 });

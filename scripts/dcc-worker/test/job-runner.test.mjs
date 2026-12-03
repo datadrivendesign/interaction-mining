@@ -171,3 +171,24 @@ test("runJob leaves step.screenshotBase64 undefined when screenshot.png is absen
   assert.equal(result.result.steps[0].screenshotBase64, undefined);
 });
 
+
+test("buildRunArgs drives the lab phone for an iOS target instead of a browser URL", async () => {
+  const { buildRunArgs } = await import("../job-runner.mjs");
+  const args = buildRunArgs(
+    { crawlRequestId: "req-3", targetInput: "com.spotify.client", description: "play a song" },
+    { dccCliPath: "/dcc/cli/dist/cli.js", target: { kind: "ios", udid: "UDID-1", wdaUrl: "http://127.0.0.1:8100" }, maxSteps: 20 },
+    "/traces/crawl-req-3-1",
+  );
+  assert.deepEqual(args, [
+    "/dcc/cli/dist/cli.js",
+    "run",
+    "--target", "ios-device:UDID-1",
+    "--wda-url", "http://127.0.0.1:8100",
+    "--goal", "play a song",
+    "--brain", "qwen",
+    "--model", "qwen3.8:27b",
+    "--trace-dir", "/traces/crawl-req-3-1",
+    "--max-steps", "20",
+    "--max-ms", "600000",
+  ]);
+});

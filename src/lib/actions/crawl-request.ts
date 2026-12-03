@@ -8,6 +8,7 @@ import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { Platform } from "@/lib/utils";
+import { CrawlTargetKind, isIosTarget, isWebsiteUrl } from "@/lib/crawl-target";
 import { s3 } from "@/lib/aws";
 import { ActionPayload } from "./types";
 import { requireAuth } from "../auth/auth";
@@ -152,6 +153,11 @@ export interface CrawlTraceResult {
 const CreateCrawlRequestInputSchema = z.object({
   targetInput: z.string().trim().min(1).max(2048),
   description: z.string().trim().min(1).max(200),
+  // How to read targetInput. Omitted keeps the original behaviour: a Play
+  // Store link or package name becomes an Android app, anything else a URL.
+  targetKind: z
+    .enum([CrawlTargetKind.WEBSITE, CrawlTargetKind.ANDROID, CrawlTargetKind.IOS])
+    .optional(),
 });
 
 /**
@@ -175,22 +181,30 @@ function parsePlayStorePackageName(input: string): string | null {
 }
 
 /**
- * Creates a new crawl request for dcc to pick up, resolving the target as a
- * Play Store app when possible and falling back to a generic URL target.
- * @param targetInput Raw pasted input: a Play Store URL/package name, or a URL.
+ * Creates a new crawl request for dcc to pick up. An Android target resolves
+ * to a Play Store App row; a website or an iOS app (bundle id or App Store
+ * link) is stored as a URL-type row and run by the worker, which tells the
+ * two apart from the input itself.
+ * @param targetInput Raw pasted input: a Play Store URL/package name, a
+ *   website URL, or an iOS bundle id / App Store link.
  * @param description Task description for dcc to perform.
+ * @param targetKind How to read targetInput; omitted = auto-detect (Play
+ *   Store app, else URL).
  * @returns ActionPayload of the created crawl request.
  */
 export async function createCrawlRequest({
   targetInput,
   description,
+  targetKind,
 }: {
   targetInput: string;
   description: string;
+  targetKind?: CrawlTargetKind;
 }): Promise<ActionPayload<{ crawlRequestId: string }>> {
   const parsedInput = CreateCrawlRequestInputSchema.safeParse({
     targetInput,
     description,
+    targetKind,
   });
   if (!parsedInput.success) {
     return { ok: false, message: "Invalid crawl request input.", data: null };
@@ -203,7 +217,30 @@ export async function createCrawlRequest({
   }
 
   try {
-    const packageName = parsePlayStorePackageName(input.targetInput);
+    const kind = input.targetKind;
+    if (kind === CrawlTargetKind.IOS && !isIosTarget(input.targetInput)) {
+      return {
+        ok: false,
+        message:
+          "Enter an iOS bundle id (e.g. com.spotify.client) or an App Store link.",
+        data: null,
+      };
+    }
+    if (kind === CrawlTargetKind.WEBSITE && !isWebsiteUrl(input.targetInput)) {
+      return {
+        ok: false,
+        message: "Enter a full website URL, starting with http:// or https://.",
+        data: null,
+      };
+    }
+
+    // Only an Android (or auto-detected) target is looked up on the Play
+    // Store: an iOS bundle id has the same reverse-DNS shape as a package
+    // name and must not be mistaken for one.
+    const packageName =
+      kind === undefined || kind === CrawlTargetKind.ANDROID
+        ? parsePlayStorePackageName(input.targetInput)
+        : null;
 
     let appId: string | null = null;
     if (packageName) {
@@ -221,6 +258,15 @@ export async function createCrawlRequest({
           }
         }
       }
+    }
+
+    if (kind === CrawlTargetKind.ANDROID && !appId) {
+      return {
+        ok: false,
+        message:
+          "Could not find that app on the Play Store. Check the link or package name.",
+        data: null,
+      };
     }
 
     const crawlRequest = await prisma.crawlRequest.create({
