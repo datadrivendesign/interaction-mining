@@ -20,12 +20,27 @@ const CrawlStepInputSchema = z
   })
   .passthrough();
 
+// Written by dcc-worker's usability.mjs: deterministic metrics plus the
+// judge's reading (null when the model did not run). Stored verbatim in the
+// S3 result.json; the viewer reads it back through getCrawlTrace.
+const CrawlUsabilityInputSchema = z
+  .object({
+    version: z.number().optional(),
+    assessedAt: z.string().optional(),
+    model: z.string().nullable().optional(),
+    metrics: z.record(z.unknown()),
+    judge: z.record(z.unknown()).nullable().optional(),
+    error: z.string().optional(),
+  })
+  .passthrough();
+
 const CrawlResultInputSchema = z
   .object({
     status: z.string(),
     error: z.string().optional(),
     findings: z.array(z.unknown()).optional(),
     steps: z.array(CrawlStepInputSchema).optional(),
+    usability: CrawlUsabilityInputSchema.nullable().optional(),
   })
   .passthrough();
 

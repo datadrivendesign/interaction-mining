@@ -46,12 +46,102 @@ export interface CrawlStep {
   screenshotUrl?: string | null;
 }
 
+/** One design problem the usability judge reported, tagged with a Nielsen heuristic. */
+export interface CrawlUsabilityIssue {
+  step?: number | null;
+  heuristic?: string;
+  heuristicLabel?: string;
+  /** Nielsen severity: 0 not a problem … 4 catastrophic. */
+  severity?: number;
+  problem?: string;
+  fix?: string;
+}
+
+export interface CrawlUsabilityObstacle {
+  step?: number | null;
+  kind?: string;
+  description?: string;
+}
+
+/** The vision model's reading of the run (null when the judge did not run). */
+export interface CrawlUsabilityJudge {
+  taskCompleted?: "yes" | "partial" | "no" | null;
+  completionRationale?: string;
+  /** Single Ease Question, 1 (very difficult) … 7 (very easy). */
+  easeOfUse?: number | null;
+  easeRationale?: string;
+  minimumScreens?: number | null;
+  minimumSteps?: number | null;
+  obstacles?: CrawlUsabilityObstacle[];
+  issues?: CrawlUsabilityIssue[];
+  strengths?: string[];
+  summary?: string;
+}
+
+/** Deterministic numbers read off the trace by dcc-worker. */
+export interface CrawlUsabilityMetrics {
+  outcome: string;
+  completed: boolean;
+  claimedStatus?: string | null;
+  claimReason?: string | null;
+  stepCount: number;
+  actionCount: number;
+  durationMs: number;
+  thinkMs: number;
+  screensVisited: number;
+  distinctScreens: number;
+  deadActions: number;
+  repeatedActions: number;
+  backtracks: number;
+  executionFailures: number;
+  findingsCount: number;
+  helpRequested: boolean;
+  minimumScreens?: number | null;
+  minimumSteps?: number | null;
+  excessSteps?: number | null;
+  /** Smith's lostness; under 0.4 reads as not lost, over 0.5 as lost. */
+  lostness?: number | null;
+}
+
+export interface CrawlUsability {
+  version: number;
+  assessedAt?: string;
+  model?: string | null;
+  metrics: CrawlUsabilityMetrics;
+  judge: CrawlUsabilityJudge | null;
+  error?: string;
+}
+
 export interface CrawlTraceData {
   status: string;
   steps: CrawlStep[];
   findings?: string[];
   apps?: Array<{ locator: string }>;
   error?: string | null;
+  usability?: CrawlUsability | null;
+}
+
+/**
+ * Accepts a usability object only when it carries the metrics block the
+ * viewer depends on; anything else (older traces, partial writes) reads as
+ * "no assessment".
+ */
+function coerceUsability(value: unknown): CrawlUsability | null {
+  if (!value || typeof value !== "object") return null;
+  const candidate = value as Partial<CrawlUsability>;
+  if (!candidate.metrics || typeof candidate.metrics !== "object") return null;
+  return {
+    version: typeof candidate.version === "number" ? candidate.version : 1,
+    assessedAt:
+      typeof candidate.assessedAt === "string" ? candidate.assessedAt : undefined,
+    model: typeof candidate.model === "string" ? candidate.model : null,
+    metrics: candidate.metrics,
+    judge:
+      candidate.judge && typeof candidate.judge === "object"
+        ? candidate.judge
+        : null,
+    ...(typeof candidate.error === "string" ? { error: candidate.error } : {}),
+  };
 }
 
 export interface CrawlTraceResult {
@@ -391,8 +481,30 @@ async function loadTraceFromS3(
       findings: data.findings || [],
       apps: data.apps || [],
       steps,
+      usability: coerceUsability(data.usability),
     };
   } catch {
+    return null;
+  }
+}
+
+/**
+ * dcc-worker writes usability.json next to result.json; older result.json
+ * files predate the assessment, so the sidecar is the fallback on disk.
+ */
+async function loadUsabilityFromDisk(
+  traceDir: string,
+  embedded: unknown,
+): Promise<CrawlUsability | null> {
+  const fromResult = coerceUsability(embedded);
+  if (fromResult) return fromResult;
+  const sidecar = path.join(traceDir, "usability.json");
+  if (!fs.existsSync(sidecar)) return null;
+  try {
+    const raw = await fs.promises.readFile(sidecar, "utf-8");
+    return coerceUsability(JSON.parse(raw));
+  } catch (err) {
+    console.warn(`Failed to read ${sidecar}:`, err);
     return null;
   }
 }
@@ -441,6 +553,7 @@ async function loadTraceFromDisk(
       findings: Array.isArray(data.findings) ? data.findings : [],
       apps: Array.isArray(data.apps) ? data.apps : [],
       steps,
+      usability: await loadUsabilityFromDisk(traceDir, data.usability),
     };
   } catch (err) {
     console.error("Failed to parse trace result from disk:", err);
@@ -503,6 +616,7 @@ export async function getCrawlTrace(
             : null),
         steps: [],
         findings: [],
+        usability: null,
       };
     }
 

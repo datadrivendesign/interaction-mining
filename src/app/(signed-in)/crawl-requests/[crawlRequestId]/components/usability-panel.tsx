@@ -1,0 +1,405 @@
+"use client";
+
+import {
+  AlertTriangle,
+  Bug,
+  CheckCircle2,
+  Footprints,
+  Gauge,
+  HelpCircle,
+  Route,
+  ThumbsUp,
+  Timer,
+  Wrench,
+  XCircle,
+} from "lucide-react";
+
+import type {
+  CrawlStep,
+  CrawlUsability,
+  CrawlUsabilityIssue,
+} from "@/lib/actions/crawl-request";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
+
+interface UsabilityPanelProps {
+  usability: CrawlUsability;
+  steps: CrawlStep[];
+  onSelectStep: (index: number) => void;
+}
+
+const SEVERITY: Record<number, { label: string; className: string }> = {
+  0: { label: "Not a problem", className: "bg-neutral-500/10 text-neutral-600 dark:text-neutral-400 border-neutral-500/20" },
+  1: { label: "Cosmetic", className: "bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/20" },
+  2: { label: "Minor", className: "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20" },
+  3: { label: "Major", className: "bg-orange-500/10 text-orange-700 dark:text-orange-400 border-orange-500/20" },
+  4: { label: "Catastrophic", className: "bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/20" },
+};
+
+function severityOf(issue: CrawlUsabilityIssue) {
+  const s = typeof issue.severity === "number" ? issue.severity : 2;
+  return SEVERITY[Math.min(4, Math.max(0, Math.round(s)))];
+}
+
+function formatMs(ms: number | undefined): string {
+  if (!ms || ms <= 0) return "—";
+  const totalSec = Math.round(ms / 1000);
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
+}
+
+function easeLabel(ease: number | null | undefined): string {
+  if (ease == null) return "not rated";
+  if (ease <= 2) return "difficult";
+  if (ease === 3) return "somewhat difficult";
+  if (ease === 4) return "neutral";
+  if (ease === 5) return "somewhat easy";
+  return "easy";
+}
+
+function lostnessLabel(value: number | null | undefined): string {
+  if (value == null) return "needs the judge's minimum screens";
+  if (value < 0.4) return "not lost";
+  if (value <= 0.5) return "borderline";
+  return "lost";
+}
+
+function completionBadge(
+  judged: "yes" | "partial" | "no" | null | undefined,
+  outcome: string,
+) {
+  if (judged === "yes") {
+    return (
+      <Badge variant="outline" className="gap-1 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20">
+        <CheckCircle2 className="size-3" /> Completed
+      </Badge>
+    );
+  }
+  if (judged === "partial") {
+    return (
+      <Badge variant="outline" className="gap-1 bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20">
+        <AlertTriangle className="size-3" /> Partially completed
+      </Badge>
+    );
+  }
+  if (judged === "no") {
+    return (
+      <Badge variant="outline" className="gap-1 bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/20">
+        <XCircle className="size-3" /> Not completed
+      </Badge>
+    );
+  }
+  return (
+    <Badge variant="outline" className="gap-1 text-muted-foreground">
+      <HelpCircle className="size-3" /> Agent reported: {outcome}
+    </Badge>
+  );
+}
+
+function Tile({
+  icon: Icon,
+  label,
+  value,
+  hint,
+  tone = "neutral",
+}: {
+  icon: typeof Gauge;
+  label: string;
+  value: string;
+  hint?: string;
+  tone?: "neutral" | "good" | "warn" | "bad";
+}) {
+  const toneClass = {
+    neutral: "text-foreground",
+    good: "text-emerald-600 dark:text-emerald-400",
+    warn: "text-amber-600 dark:text-amber-400",
+    bad: "text-rose-600 dark:text-rose-400",
+  }[tone];
+  return (
+    <div className="rounded-md border border-neutral-200 dark:border-neutral-800 bg-background/60 p-3 flex flex-col gap-1 min-w-0">
+      <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-muted-foreground">
+        <Icon className="size-3.5 shrink-0" />
+        <span className="truncate">{label}</span>
+      </div>
+      <div className={cn("text-lg font-semibold leading-tight", toneClass)}>{value}</div>
+      {hint && <div className="text-[11px] text-muted-foreground leading-snug">{hint}</div>}
+    </div>
+  );
+}
+
+function StepChip({
+  stepNumber,
+  steps,
+  onSelectStep,
+}: {
+  stepNumber: number | null | undefined;
+  steps: CrawlStep[];
+  onSelectStep: (index: number) => void;
+}) {
+  if (stepNumber == null) return null;
+  const index = steps.findIndex((s) => s.step === stepNumber);
+  if (index < 0) {
+    return (
+      <span className="text-[11px] text-muted-foreground font-mono">step {stepNumber + 1}</span>
+    );
+  }
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="h-6 px-2 text-[11px] font-mono"
+      onClick={() => onSelectStep(index)}
+    >
+      Step {index + 1}
+    </Button>
+  );
+}
+
+export function UsabilityPanel({ usability, steps, onSelectStep }: UsabilityPanelProps) {
+  const { metrics, judge } = usability;
+  const ease = judge?.easeOfUse ?? null;
+  const issues = judge?.issues ?? [];
+  const obstacles = judge?.obstacles ?? [];
+  const strengths = judge?.strengths ?? [];
+  const problems = issues.filter((it) => (it.severity ?? 0) > 0);
+
+  return (
+    <Card className="border-neutral-200 dark:border-neutral-800">
+      <CardHeader className="p-4 sm:p-5 pb-3 flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Gauge className="size-4 text-primary" />
+            <h2 className="text-base font-semibold">Usability assessment</h2>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            {completionBadge(judge?.taskCompleted, metrics.outcome)}
+            {judge && ease != null && (
+              <Badge variant="secondary" className="font-normal gap-1">
+                <ThumbsUp className="size-3" />
+                Ease {ease}/7 · {easeLabel(ease)}
+              </Badge>
+            )}
+          </div>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Numbers come straight from the trace. The completion verdict, ease
+          rating, obstacles and issues are an automated reading by{" "}
+          {usability.model ? <span className="font-mono">{usability.model}</span> : "a vision model"}
+          {usability.assessedAt && ` on ${new Date(usability.assessedAt).toLocaleString()}`}
+          ; treat them as a first pass, not a finding.
+        </p>
+        {usability.error && (
+          <div className="text-xs rounded-md border border-amber-500/30 bg-amber-500/5 text-amber-700 dark:text-amber-400 p-2.5">
+            The model&apos;s assessment is missing: {usability.error}. The measured
+            numbers below are still valid.
+          </div>
+        )}
+      </CardHeader>
+
+      <CardContent className="px-4 sm:px-5 pb-5 pt-0 flex flex-col gap-5">
+        {/* Effectiveness · efficiency · errors */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          <Tile
+            icon={CheckCircle2}
+            label="Task outcome"
+            value={metrics.completed ? "Success" : metrics.outcome.replace(/_/g, " ")}
+            hint={
+              judge?.taskCompleted && judge.taskCompleted !== (metrics.completed ? "yes" : "no")
+                ? `Judge says: ${judge.taskCompleted}`
+                : metrics.claimedStatus
+                  ? `Agent claimed: ${metrics.claimedStatus}`
+                  : undefined
+            }
+            tone={metrics.completed ? "good" : "bad"}
+          />
+          <Tile
+            icon={Timer}
+            label="Time on task"
+            value={formatMs(metrics.durationMs)}
+            hint={`${formatMs(metrics.thinkMs)} of it thinking`}
+          />
+          <Tile
+            icon={Footprints}
+            label="Actions"
+            value={String(metrics.actionCount)}
+            hint={
+              metrics.minimumSteps != null
+                ? `minimum ${metrics.minimumSteps}${metrics.excessSteps ? ` · ${metrics.excessSteps} extra` : ""}`
+                : `${metrics.stepCount} steps in all`
+            }
+            tone={metrics.excessSteps && metrics.excessSteps > 2 ? "warn" : "neutral"}
+          />
+          <Tile
+            icon={Route}
+            label="Screens"
+            value={`${metrics.distinctScreens} / ${metrics.screensVisited}`}
+            hint={`distinct / visited${metrics.minimumScreens != null ? ` · minimum ${metrics.minimumScreens}` : ""}`}
+          />
+          <Tile
+            icon={Gauge}
+            label="Lostness"
+            value={metrics.lostness != null ? metrics.lostness.toFixed(2) : "—"}
+            hint={lostnessLabel(metrics.lostness)}
+            tone={
+              metrics.lostness == null
+                ? "neutral"
+                : metrics.lostness < 0.4
+                  ? "good"
+                  : metrics.lostness <= 0.5
+                    ? "warn"
+                    : "bad"
+            }
+          />
+          <Tile
+            icon={Bug}
+            label="Errors"
+            value={String(metrics.deadActions + metrics.executionFailures)}
+            hint={`${metrics.deadActions} no-effect · ${metrics.executionFailures} failed · ${metrics.backtracks} backtracks · ${metrics.repeatedActions} repeats`}
+            tone={metrics.deadActions + metrics.executionFailures > 0 ? "warn" : "good"}
+          />
+        </div>
+
+        {metrics.helpRequested && (
+          <div className="text-xs rounded-md border border-sky-500/30 bg-sky-500/5 text-sky-700 dark:text-sky-400 p-2.5">
+            The agent stopped to ask for help (a sign-in wall, a captcha, or
+            missing information). Count that as a blocked task, not a failed
+            interface, until a person has looked at the step.
+          </div>
+        )}
+
+        {judge && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* Completion + ease rationale */}
+            <div className="flex flex-col gap-3 text-sm">
+              {judge.completionRationale && (
+                <div>
+                  <div className="text-[11px] uppercase tracking-wider text-muted-foreground mb-1">
+                    Completion
+                  </div>
+                  <p className="leading-relaxed text-foreground/90">{judge.completionRationale}</p>
+                </div>
+              )}
+              {ease != null && (
+                <div>
+                  <div className="text-[11px] uppercase tracking-wider text-muted-foreground mb-1">
+                    Ease of use (Single Ease Question)
+                  </div>
+                  <div className="flex items-center gap-1.5 mb-1" aria-label={`Ease ${ease} of 7`}>
+                    {Array.from({ length: 7 }, (_, i) => (
+                      <span
+                        key={i}
+                        className={cn(
+                          "size-2.5 rounded-full border",
+                          i < ease
+                            ? "bg-primary border-primary"
+                            : "bg-transparent border-neutral-300 dark:border-neutral-700",
+                        )}
+                      />
+                    ))}
+                    <span className="text-xs text-muted-foreground ml-1">
+                      {ease}/7 · {easeLabel(ease)}
+                    </span>
+                  </div>
+                  {judge.easeRationale && (
+                    <p className="leading-relaxed text-foreground/90">{judge.easeRationale}</p>
+                  )}
+                </div>
+              )}
+              {judge.summary && (
+                <div>
+                  <div className="text-[11px] uppercase tracking-wider text-muted-foreground mb-1">
+                    Summary for the designer
+                  </div>
+                  <p className="leading-relaxed text-foreground/90">{judge.summary}</p>
+                </div>
+              )}
+              {strengths.length > 0 && (
+                <div>
+                  <div className="text-[11px] uppercase tracking-wider text-muted-foreground mb-1">
+                    What worked
+                  </div>
+                  <ul className="list-disc list-inside space-y-1 text-foreground/90">
+                    {strengths.map((s, i) => (
+                      <li key={i}>{s}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+
+            {/* Obstacles + issues to fix */}
+            <div className="flex flex-col gap-3 text-sm">
+              {obstacles.length > 0 && (
+                <div>
+                  <div className="text-[11px] uppercase tracking-wider text-muted-foreground mb-1.5">
+                    Where progress stalled ({obstacles.length})
+                  </div>
+                  <ul className="flex flex-col gap-1.5">
+                    {obstacles.map((o, i) => (
+                      <li key={i} className="flex items-start gap-2">
+                        <StepChip stepNumber={o.step} steps={steps} onSelectStep={onSelectStep} />
+                        <span className="text-foreground/90 leading-snug">
+                          {o.kind && (
+                            <span className="text-muted-foreground mr-1">[{o.kind}]</span>
+                          )}
+                          {o.description}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <div>
+                <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-muted-foreground mb-1.5">
+                  <Wrench className="size-3.5" />
+                  Feedback: issues to fix ({problems.length})
+                </div>
+                {problems.length === 0 ? (
+                  <p className="text-muted-foreground">No design problems reported for this run.</p>
+                ) : (
+                  <ul className="flex flex-col gap-2">
+                    {problems.map((issue, i) => {
+                      const sev = severityOf(issue);
+                      return (
+                        <li
+                          key={i}
+                          className="rounded-md border border-neutral-200 dark:border-neutral-800 p-3 flex flex-col gap-1.5"
+                        >
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant="outline" className={cn("text-[11px] font-normal", sev.className)}>
+                              {sev.label}
+                            </Badge>
+                            {issue.heuristicLabel && (
+                              <Badge variant="secondary" className="text-[11px] font-normal">
+                                {issue.heuristicLabel}
+                              </Badge>
+                            )}
+                            <StepChip stepNumber={issue.step} steps={steps} onSelectStep={onSelectStep} />
+                          </div>
+                          {issue.problem && (
+                            <p className="text-foreground/90 leading-snug">{issue.problem}</p>
+                          )}
+                          {issue.fix && (
+                            <p className="text-muted-foreground leading-snug">
+                              <span className="font-medium text-foreground/80">Fix: </span>
+                              {issue.fix}
+                            </p>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

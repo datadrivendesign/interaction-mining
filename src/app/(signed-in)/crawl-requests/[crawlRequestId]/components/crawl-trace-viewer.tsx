@@ -25,6 +25,7 @@ import {
   Brain,
   ImageIcon,
   FolderSync,
+  Gauge,
 } from "lucide-react";
 import type { CrawlRequest, CrawlTraceData, CrawlStep, CrawlStepAction } from "@/lib/actions/crawl-request";
 import { Button } from "@/components/ui/button";
@@ -36,7 +37,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+import { UsabilityPanel } from "./usability-panel";
 
 interface CrawlTraceViewerProps {
   crawlRequest: CrawlRequest;
@@ -115,10 +118,26 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
   const [activeStepIndex, setActiveStepIndex] = useState(0);
   const [isFullscreenOpen, setIsFullscreenOpen] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [showUsability, setShowUsability] = useState(true);
 
   const steps = trace?.steps || [];
   const hasSteps = steps.length > 0;
   const activeStep: CrawlStep | undefined = steps[activeStepIndex];
+  const usability = trace?.usability ?? null;
+
+  // Highest issue severity the judge attached to each step (by step index),
+  // so the timeline can mark where the feedback points.
+  const issueSeverityByStepIndex = new Map<number, number>();
+  for (const issue of usability?.judge?.issues ?? []) {
+    const severity = issue.severity ?? 0;
+    if (issue.step == null || severity <= 0) continue;
+    const idx = steps.findIndex((s) => s.step === issue.step);
+    if (idx < 0) continue;
+    issueSeverityByStepIndex.set(
+      idx,
+      Math.max(issueSeverityByStepIndex.get(idx) ?? 0, severity),
+    );
+  }
 
   // Keyboard navigation for arrow keys
   useEffect(() => {
@@ -215,6 +234,17 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
             Back to Dashboard
           </Link>
           <div className="flex items-center gap-2">
+            {usability && (
+              <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground cursor-pointer select-none mr-1">
+                <Gauge className="size-3.5" />
+                Usability
+                <Switch
+                  checked={showUsability}
+                  onCheckedChange={setShowUsability}
+                  aria-label="Show the usability assessment"
+                />
+              </label>
+            )}
             <Button
               variant="outline"
               size="sm"
@@ -298,6 +328,15 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
         </Card>
       </div>
 
+      {/* Usability: measured numbers + the judge's reading, toggled from the header */}
+      {usability && showUsability && (
+        <UsabilityPanel
+          usability={usability}
+          steps={steps}
+          onSelectStep={setActiveStepIndex}
+        />
+      )}
+
       {/* Main Content Area */}
       {!hasSteps ? (
         /* Empty / Error State */
@@ -336,7 +375,9 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
                     {crawlRequest.status === "DISPATCHED" ? "Crawl In Progress" : "Crawl Queued"}
                   </h2>
                   <p className="text-sm text-muted-foreground">
-                    The DCC crawler is actively processing this task. Screenshots and step-by-step reasoning will appear here as soon as they are available.
+                    {crawlRequest.status === "QUEUED" && crawlRequest.targetType !== "URL"
+                      ? "App targets are not run automatically yet: only website URLs are handed to the DCC worker. This request stays queued until a device worker picks it up."
+                      : "The DCC crawler is actively processing this task. Screenshots, step-by-step reasoning and the usability assessment will appear here as soon as they are available."}
                   </p>
                 </div>
                 <Button onClick={handleRefresh} disabled={isRefreshing} className="gap-2 mt-2">
@@ -429,11 +470,28 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
                             <span className="truncate">{actionCfg.label}</span>
                           </Badge>
                         </div>
-                        {step.latencyMs !== undefined && (
-                          <span className="text-[11px] text-muted-foreground shrink-0 font-mono">
-                            {(step.latencyMs / 1000).toFixed(1)}s
-                          </span>
-                        )}
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {(issueSeverityByStepIndex.get(idx) ?? 0) > 0 && (
+                            <Badge
+                              variant="outline"
+                              title="The usability judge reported an issue at this step"
+                              className={cn(
+                                "gap-1 font-normal text-[11px] px-1.5 py-0",
+                                (issueSeverityByStepIndex.get(idx) ?? 0) >= 3
+                                  ? "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20"
+                                  : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20",
+                              )}
+                            >
+                              <Gauge className="size-3" />
+                              issue
+                            </Badge>
+                          )}
+                          {step.latencyMs !== undefined && (
+                            <span className="text-[11px] text-muted-foreground font-mono">
+                              {(step.latencyMs / 1000).toFixed(1)}s
+                            </span>
+                          )}
+                        </div>
                       </div>
 
                       {/* Reasoning */}
