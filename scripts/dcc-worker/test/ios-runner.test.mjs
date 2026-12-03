@@ -217,6 +217,7 @@ test("a missing app is installed from the store, confirmed, then run", async () 
   assert.ok(install.args.includes("--no-wait"));
   assert.deepEqual(install.args.slice(install.args.indexOf("--wda-url"), install.args.indexOf("--wda-url") + 2), ["--wda-url", "http://127.0.0.1:8100"]);
   assert.equal(listCalls, 2);
+  assert.deepEqual(spawnFn.calls.find(isListCall).args, [CLI, "apps", "list", "--target", `ios-device:${UDID}`, "--all"]);
   assert.ok(spawnFn.calls.some(isLaunchCall));
   assert.ok(spawnFn.calls.some(isRunCall));
 });

@@ -249,9 +249,10 @@ export async function runIosJob(job, opts) {
       return fail(`another WebDriverAgent session (${wda.sessionId}) is driving the phone (the remote page or a run); try again later`);
     }
 
-    // 4. Installed? devicectl decides.
+    // 4. Installed? devicectl decides. `--all` keeps Apple's own apps in the
+    //    list (dcc hides them by default), so Maps or Safari count as present.
     const listInstalled = async () => {
-      const r = await execCapture(spawnFn, "node", [opts.dccCliPath, "apps", "list", "--target", deviceTarget], { timeoutMs: 120_000 });
+      const r = await execCapture(spawnFn, "node", [opts.dccCliPath, "apps", "list", "--target", deviceTarget, "--all"], { timeoutMs: 120_000 });
       if (r.code !== 0) throw new Error(`could not list the phone's apps: ${failureReason(r)}`);
       return parseInstalledList(r.stdout);
     };
