@@ -92,13 +92,10 @@ a judge failure never fails the job (metrics still post, with
 
 ## Not in this change (decisions for the owner)
 
-1. **App targets.** The form accepts Play Store apps, but the worker only
-   runs website URLs; app requests stay `QUEUED` and the viewer now says so.
-   Running them needs a device runner on D3PO (the benchmark's
-   `run_ios_bench` wiring of dcc's library API with `driver.launch(bundleId)`
-   for the lab iPhone, or the Android emulator path) plus, for iOS, an
-   `APP_STORE_APP` value on `CrawlTargetType` — a schema change that needs an
-   explicit `AB`.
+1. **App targets.** Resolved the same day without a schema change: see
+   `2026-12-03-dcc-ios-targets-design.md` (iOS apps run on the lab iPhone as
+   URL-type rows the worker recognises; Android apps still wait for a device
+   runner).
 2. **Human reference.** The judge's "minimum screens/steps" is a model
    estimate. Where a human recording of the same task exists (ODIM
    captures), its route length is the better reference; wiring that in
