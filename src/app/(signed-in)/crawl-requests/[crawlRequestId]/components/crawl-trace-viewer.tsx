@@ -375,9 +375,20 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
                 )}
                 <div className="text-xs text-muted-foreground text-left bg-muted/40 p-3.5 rounded-md border space-y-1.5 w-full">
                   <div className="font-medium text-foreground">Troubleshooting Tips:</div>
-                  <div>• Ensure the target URL is accessible without login or bot detection.</div>
-                  <div>• Verify that the DCC worker daemon on D3PO/host is active and reachable.</div>
-                  <div>• Check the requested goal description for clarity.</div>
+                  {targetKindLabel === "iOS app" ? (
+                    <>
+                      <div>• The lab iPhone runs one task at a time: a benchmark run, the phone remote page, or another request may be holding it. Wait and submit again.</div>
+                      <div>• WebDriverAgent must be running on the lab machine (the admin starts it with <code className="font-mono">dcc wda</code>).</div>
+                      <div>• Only free App Store apps can be installed automatically; a paid app has to be installed on the phone by hand first.</div>
+                      <div>• Apps that need an account end as &quot;needs help&quot;: the agent never signs in.</div>
+                    </>
+                  ) : (
+                    <>
+                      <div>• Ensure the target URL is accessible without login or bot detection.</div>
+                      <div>• Verify that the DCC worker daemon on D3PO/host is active and reachable.</div>
+                      <div>• Check the requested goal description for clarity.</div>
+                    </>
+                  )}
                 </div>
               </>
             ) : (
