@@ -11,6 +11,7 @@ import path from "node:path";
  *   traceRoot: string,
  *   maxSteps?: number,
  *   maxMs?: number,
+ *   model?: string,
  *   spawnFn?: typeof spawn,
  *   readFileFn?: typeof readFile,
  * }} opts
@@ -21,6 +22,7 @@ export async function runJob(job, opts) {
   const readFileFn = opts.readFileFn ?? readFile;
   const maxSteps = opts.maxSteps ?? 12;
   const maxMs = opts.maxMs ?? 600000;
+  const model = opts.model ?? "qwen3.8:27b";
   const traceDir = path.join(
     opts.traceRoot,
     `crawl-${job.crawlRequestId}-${Date.now()}`,
@@ -33,6 +35,7 @@ export async function runJob(job, opts) {
     "--url", job.targetInput,
     "--goal", job.description,
     "--brain", "qwen",
+    "--model", model,
     "--trace-dir", traceDir,
     "--max-steps", String(maxSteps),
     "--max-ms", String(maxMs),

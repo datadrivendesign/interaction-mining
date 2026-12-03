@@ -45,6 +45,7 @@ test("runJob spawns dcc with the expected args and returns the parsed result", a
     "--url", "https://example.com",
     "--goal", "find pricing",
     "--brain", "qwen",
+    "--model", "qwen3.8:27b",
     "--trace-dir", result.traceDir,
     "--max-steps", "12",
     "--max-ms", "600000",
