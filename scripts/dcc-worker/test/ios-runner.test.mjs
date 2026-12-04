@@ -301,6 +301,47 @@ test("a launch failure fails the job with devicectl's last line and never starts
   assert.equal(spawnFn.calls.some(isRunCall), false);
 });
 
+test("a launch that fails once with CoreDeviceError 10004 is retried and the job runs", async () => {
+  // Al Jazeera, 2026-12-03: --terminate-existing killed the old instance and
+  // devicectl asked for the new pid before iOS had registered it.
+  const RACE =
+    "ERROR: The process identifier of the launched application could not be determined. It may have already terminated. (com.apple.dt.CoreDeviceError error 10004 (0x2714))\n";
+  let launches = 0;
+  const spawnFn = fakeSpawn((cmd, args) =>
+    cmd === "pgrep"
+      ? { code: 1 }
+      : args?.[2] === "list"
+        ? { code: 0, stdout: "com.spotify.client\t9\tSpotify\n" }
+        : cmd === "xcrun" && args?.[3] === "launch"
+          ? launches++ === 0
+            ? { code: 1, stderr: RACE }
+            : { code: 0 }
+          : { code: 0 },
+  );
+  const lines = [];
+  const out = await runIosJob(JOB, baseOpts({ spawnFn, fetchFn: fakeFetch(), fs: fakeFs(), log: (l) => lines.push(l) }));
+  assert.equal(out.status, "success");
+  assert.equal(spawnFn.calls.filter(isLaunchCall).length, 2);
+  assert.match(lines.find((l) => /retrying/.test(l)), /attempt 1 of 3.*error 10004/);
+});
+
+test("a launch that keeps failing gives up after the attempts and never runs dcc", async () => {
+  const spawnFn = fakeSpawn((cmd, args) =>
+    cmd === "pgrep"
+      ? { code: 1 }
+      : args?.[2] === "list"
+        ? { code: 0, stdout: "com.spotify.client\t9\tSpotify\n" }
+        : cmd === "xcrun" && args?.[3] === "launch"
+          ? { code: 1, stderr: "ERROR: still no pid\n" }
+          : { code: 0 },
+  );
+  const out = await runIosJob(JOB, baseOpts({ spawnFn, fetchFn: fakeFetch(), fs: fakeFs(), launchAttempts: 2 }));
+  assert.equal(out.status, "error");
+  assert.match(out.error, /could not launch com\.spotify\.client on the lab phone: ERROR: still no pid/);
+  assert.equal(spawnFn.calls.filter(isLaunchCall).length, 2);
+  assert.equal(spawnFn.calls.some(isRunCall), false);
+});
+
 test("an App Store link resolves by track id and runs the same way", async () => {
   const spawnFn = fakeSpawn((cmd, args) => (cmd === "pgrep" ? { code: 1 } : args?.[2] === "list" ? { code: 0, stdout: "com.spotify.client\t9\tSpotify\n" } : { code: 0 }));
   const fetchFn = fakeFetch();

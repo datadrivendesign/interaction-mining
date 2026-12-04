@@ -306,13 +306,24 @@ export async function runIosJob(job, opts) {
     }
 
     // 5. Launch fresh, then run. devicectl needs no WDA session, so `dcc run`
-    //    opens the only one.
-    const launch = await execCapture(
-      spawnFn,
-      "xcrun",
-      ["devicectl", "device", "process", "launch", "--terminate-existing", "--device", opts.udid, app.bundleId],
-      { timeoutMs: 60_000 },
-    );
+    //    opens the only one. The launch can fail once with CoreDeviceError
+    //    10004 ("the process identifier of the launched application could
+    //    not be determined; it may have already terminated"): with
+    //    --terminate-existing, devicectl kills the old instance and asks for
+    //    the new pid before iOS has registered it. Al Jazeera, 2026-12-03,
+    //    after the phone had sat idle for hours; the same command by hand
+    //    seconds later worked. So: a few attempts, a moment apart.
+    const launchArgs = ["devicectl", "device", "process", "launch", "--terminate-existing", "--device", opts.udid, app.bundleId];
+    const attempts = opts.launchAttempts ?? 3;
+    let launch;
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      launch = await execCapture(spawnFn, "xcrun", launchArgs, { timeoutMs: 60_000 });
+      if (launch.code === 0) break;
+      if (attempt < attempts) {
+        log(`launch of ${app.bundleId} failed (attempt ${attempt} of ${attempts}): ${failureReason(launch)}; retrying`);
+        await sleep(opts.launchRetryMs ?? 3_000);
+      }
+    }
     if (launch.code !== 0) {
       return fail(`could not launch ${app.bundleId} on the lab phone: ${failureReason(launch)}`);
     }
