@@ -5,23 +5,41 @@ dcc agent, which runs it on the lab iPhone (or in a browser on the lab
 machine) and shows you every step it took, with screenshots, its reasoning,
 and an automated usability reading of the interface.
 
-The shared instance runs on d3po next to the agent. You reach it through an
-ssh port-forward, so your browser talks to `localhost:3000`.
+You run the ODIM app on your own laptop as usual, on the `feature/capture-trace`
+branch. The agent's worker runs on d3po; your app sends it the task over the
+VPN, and it sends the result back through a small ssh tunnel you keep open.
 
 ## You need
 
-1. A d3po account (ask Hajara or the lab admin if `ssh <netid>@d3po.cs.illinois.edu` refuses you).
-2. The campus VPN connected.
-3. A lab Google account for sign-in.
+1. Your usual local ODIM setup (the repo, `npm install`, your own `.env.local`).
+2. A d3po account (if `ssh <netid>@d3po.cs.illinois.edu` refuses you, ask the lab admin).
+3. The campus VPN connected.
+4. The worker token, from Hajara, in person or by direct message — never in a channel.
 
-## Steps
+## One-time setup
 
-1. Open a terminal and keep this running while you use the tool:
+1. Get the branch:
 
-       ssh -N -L 3000:localhost:3000 <netid>@d3po.cs.illinois.edu
+       git fetch origin
+       git checkout feature/capture-trace
+       npm install
 
-2. In your browser open http://localhost:3000 and sign in with Google.
-3. Open **Capture Trace**.
+2. Add three lines to your `.env.local`. Pick your own port between 3301
+   and 3399 and use the same number in both places below; if two people
+   pick the same one, the second person's tunnel fails and they pick another.
+
+       DCC_DISPATCH_URL=http://d3po.cs.illinois.edu:5050/dispatch
+       DCC_AUTH_TOKEN=<the token from Hajara>
+       DCC_CALLBACK_BASE_URL=http://127.0.0.1:33NN
+
+## Each time you use it
+
+1. Connect the VPN.
+2. In a terminal, keep this running (your port number in place of 33NN):
+
+       ssh -N -R 33NN:localhost:3000 <netid>@d3po.cs.illinois.edu
+
+3. Start the app (`npm run dev`), open http://localhost:3000, sign in, open **Capture Trace**.
 4. Choose the target kind:
    - **iOS app**: paste the app's bundle id (for example `com.aljazeera.mobile`)
      or its App Store link. Free apps that are not on the phone yet are
@@ -55,15 +73,18 @@ ssh port-forward, so your browser talks to `localhost:3000`.
   answer. Pick a task that needs no account.
 - "stuck in a cycle": the agent kept alternating between the same screens;
   the step list shows where. Rephrase the task or pick another.
-- No steps shown: tell Hajara the request id from the page's URL.
+- The request stays "Dispatched" for more than fifteen minutes: your ssh
+  tunnel dropped, so the result could not reach you. Restart the tunnel and
+  tell Hajara the request id from the page's URL; the result is on d3po and
+  can be re-sent.
+- No steps shown: tell Hajara the request id.
 
 ## For the maintainer
 
-The instance lives in `~/interaction-mining` on d3po (hisa2's account):
-`bash ~/interaction-mining/start.sh build` builds, `bash ~/interaction-mining/start.sh`
-starts it on :3000 (`pkill -u hisa2 -f "next start"` stops it, log in
-`~/interaction-mining/app.log`). Its `.env.local` points the dispatch at the
-worker on `127.0.0.1:5050` and the callback at `127.0.0.1:3000`. The worker
-is `~/dcc-worker` (`bash ~/dcc-worker/start.sh`), running the dcc build in
-`~/dcc-next`. Traces are kept in `~/.dcc/traces/<crawl id>-*` and read from
-there by the page.
+The worker is `~/dcc-worker` on d3po in hisa2's account
+(`bash ~/dcc-worker/start.sh`, log `~/dcc-worker/worker.log`, token in
+`~/dcc-worker/.env.token`), running the dcc build in `~/dcc-next`. It listens
+on :5050 for the whole campus network behind the bearer token, posts each
+result to the address the dispatching app named (loopback or private only),
+and keeps every trace in `~/.dcc/traces/<crawl id>-*`. A result that never
+reached a labmate can be re-posted from that folder.
