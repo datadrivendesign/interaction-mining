@@ -228,6 +228,18 @@ export async function createCrawlRequest({
 
   try {
     const kind = input.targetKind;
+    // A task that is itself an app id or a link is the two fields swapped
+    // (a lab run was sent off to look for "com.greenmountain.birds" inside
+    // Al Jazeera, 2026-12-03). The agent needs a sentence about what to do.
+    const task = input.description.trim();
+    if (isIosTarget(task) || isWebsiteUrl(task) || parsePlayStorePackageName(task)) {
+      return {
+        ok: false,
+        message:
+          "The task looks like an app id or a link. Put the app or site in the Target field, and describe what the agent should do in the task.",
+        data: null,
+      };
+    }
     if (kind === CrawlTargetKind.IOS && !isIosTarget(input.targetInput)) {
       return {
         ok: false,

@@ -5,6 +5,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { CaptureStatus } from "@prisma/client";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
+import { mkdir, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { s3 } from "@/lib/aws";
@@ -131,6 +134,44 @@ async function uploadCrawlTraceToS3(
   }
 }
 
+// With no bucket configured (a local dev setup), keep the trace on this
+// machine, in the folder getCrawlTrace's disk fallback already searches:
+// ~/.dcc/traces/<the worker's trace folder name>. Without this every local
+// run showed "no steps captured" while twelve screenshots sat on the lab
+// machine (2026-12-03). DCC_LOCAL_TRACE_ROOT overrides the folder.
+async function storeCrawlTraceLocally(
+  traceDir: string,
+  result: z.infer<typeof CrawlResultInputSchema>,
+): Promise<string | null> {
+  const base = path.basename(traceDir);
+  if (!/^[A-Za-z0-9._-]+$/.test(base)) {
+    console.warn("Not keeping a trace with an unexpected folder name locally.");
+    return null;
+  }
+  const root =
+    process.env.DCC_LOCAL_TRACE_ROOT || path.join(os.homedir(), ".dcc", "traces");
+  const dir = path.join(root, base);
+  const steps: Array<Record<string, unknown>> = [];
+  for (const step of result.steps ?? []) {
+    const { screenshotBase64, ...rest } = step;
+    if (screenshotBase64) {
+      const data = screenshotBase64.includes(",")
+        ? screenshotBase64.split(",")[1]
+        : screenshotBase64;
+      const stepDir = path.join(dir, "steps", String(step.step).padStart(4, "0"));
+      await mkdir(stepDir, { recursive: true });
+      await writeFile(path.join(stepDir, "screenshot.png"), Buffer.from(data, "base64"));
+    }
+    steps.push(rest);
+  }
+  await mkdir(dir, { recursive: true });
+  await writeFile(
+    path.join(dir, "result.json"),
+    JSON.stringify({ ...result, steps }, null, 2),
+  );
+  return dir;
+}
+
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ crawlRequestId: string }> },
@@ -171,7 +212,12 @@ export async function POST(
     }
 
     if (result) {
-      await uploadCrawlTraceToS3(crawlRequestId, result);
+      if (process.env._AWS_UPLOAD_BUCKET) {
+        await uploadCrawlTraceToS3(crawlRequestId, result);
+      } else {
+        const kept = await storeCrawlTraceLocally(traceDir, result);
+        if (kept) console.log(`No upload bucket configured; trace kept locally at ${kept}`);
+      }
     }
 
     if (crawlRequest.targetType !== "PLAY_STORE_APP" || !crawlRequest.appId) {
