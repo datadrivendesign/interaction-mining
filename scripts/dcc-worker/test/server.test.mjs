@@ -142,3 +142,13 @@ test("POST /dispatch still rejects Play Store links and private hosts with iOS e
     assert.equal(enqueued.length, 0);
   });
 });
+
+test("a dispatch may name a loopback or private callbackUrl; a public one is refused", async () => {
+  const { callbackUrlProblem } = await import("../server.mjs");
+  assert.equal(callbackUrlProblem("http://127.0.0.1:3000/api/crawl-requests/abc/complete"), null);
+  assert.equal(callbackUrlProblem("http://10.0.0.5:3300/x"), null);
+  assert.match(callbackUrlProblem("https://example.com/hook"), /loopback or private/);
+  assert.match(callbackUrlProblem("ftp://127.0.0.1/x"), /http or https/);
+  assert.match(callbackUrlProblem("not a url"), /not a valid URL/);
+  assert.match(callbackUrlProblem(42), /must be a string/);
+});

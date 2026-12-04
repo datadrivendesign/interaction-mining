@@ -365,6 +365,14 @@ export async function dispatchCrawlRequestToDCC(
         ...(crawlRequest.app
           ? { appId: crawlRequest.appId, os: crawlRequest.app.os }
           : {}),
+        // Where this app instance wants the result posted, when configured;
+        // otherwise the worker uses its own default. Lets a shared instance
+        // and a developer's laptop share one worker.
+        ...(process.env.DCC_CALLBACK_BASE_URL
+          ? {
+              callbackUrl: `${process.env.DCC_CALLBACK_BASE_URL.replace(/\/$/, "")}/api/crawl-requests/${crawlRequest.id}/complete`,
+            }
+          : {}),
       }),
       signal: AbortSignal.timeout(10_000),
     });

@@ -14,6 +14,28 @@ export { isPrivateOrLoopbackHost };
  * @param {boolean} iosEnabled
  * @returns {string | null}
  */
+/**
+ * Why a dispatch's callbackUrl cannot be used, or null when it can.
+ * @param {unknown} callbackUrl
+ * @returns {string | null}
+ */
+export function callbackUrlProblem(callbackUrl) {
+  if (typeof callbackUrl !== "string") return "callbackUrl must be a string";
+  let url;
+  try {
+    url = new URL(callbackUrl);
+  } catch {
+    return "callbackUrl is not a valid URL";
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    return "callbackUrl must be http or https";
+  }
+  if (!isPrivateOrLoopbackHost(url.hostname)) {
+    return "callbackUrl must point at a loopback or private address";
+  }
+  return null;
+}
+
 export function dispatchProblem(targetInput, iosEnabled) {
   const target = classifyTarget(targetInput);
   if (target === null) return "Invalid dispatch payload";
@@ -59,7 +81,7 @@ export function createDccWorkerServer(deps) {
         return;
       }
 
-      const { crawlRequestId, targetInput, description } = payload ?? {};
+      const { crawlRequestId, targetInput, description, callbackUrl } = payload ?? {};
       const isShaped =
         typeof crawlRequestId === "string" &&
         crawlRequestId.length > 0 &&
@@ -75,8 +97,22 @@ export function createDccWorkerServer(deps) {
         res.end(JSON.stringify({ error: problem }));
         return;
       }
+      // The dispatching app may say where to post the result, so two app
+      // instances (a labmate's shared copy on this machine, a developer's
+      // laptop behind a reverse tunnel) can share one worker. Only loopback
+      // or private addresses: the worker never calls out to the internet.
+      if (callbackUrl !== undefined && callbackUrlProblem(callbackUrl) !== null) {
+        res.writeHead(400, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: callbackUrlProblem(callbackUrl) }));
+        return;
+      }
 
-      deps.enqueue({ crawlRequestId, targetInput, description });
+      deps.enqueue({
+        crawlRequestId,
+        targetInput,
+        description,
+        ...(typeof callbackUrl === "string" ? { callbackUrl } : {}),
+      });
       res.writeHead(202, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ accepted: true }));
       return;

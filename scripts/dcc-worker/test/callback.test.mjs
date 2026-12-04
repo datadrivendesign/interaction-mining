@@ -55,3 +55,18 @@ test("postCompletion throws after exhausting all retries", async () => {
     /500/,
   );
 });
+
+test("postCompletion posts to the job's own callbackUrl when it has one", async () => {
+  const { postCompletion } = await import("../callback.mjs");
+  const urls = [];
+  const fetchFn = async (url) => {
+    urls.push(url);
+    return { ok: true };
+  };
+  await postCompletion(
+    { crawlRequestId: "abc", callbackUrl: "http://127.0.0.1:3000/api/crawl-requests/abc/complete" },
+    { status: "success", traceDir: "/t" },
+    { callbackBaseUrl: "http://127.0.0.1:3300", authToken: "t", fetchFn },
+  );
+  assert.deepEqual(urls, ["http://127.0.0.1:3000/api/crawl-requests/abc/complete"]);
+});

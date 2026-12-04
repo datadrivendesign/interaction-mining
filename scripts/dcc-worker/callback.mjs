@@ -1,7 +1,7 @@
 /**
  * Posts a job's outcome back to interaction-mining's completion route,
  * retrying transient failures a few times before giving up.
- * @param {{crawlRequestId: string}} job
+ * @param {{crawlRequestId: string, callbackUrl?: string}} job
  * @param {{status: string, error?: string, traceDir: string}} result
  * @param {{
  *   callbackBaseUrl: string,
@@ -16,7 +16,11 @@ export async function postCompletion(job, result, opts) {
   const fetchFn = opts.fetchFn ?? fetch;
   const retries = opts.retries ?? 3;
   const retryDelayMs = opts.retryDelayMs ?? 1000;
-  const url = `${opts.callbackBaseUrl}/api/crawl-requests/${job.crawlRequestId}/complete`;
+  // The job's own callback address wins (set by the app that dispatched it);
+  // the worker's CALLBACK_BASE_URL is the fallback.
+  const url =
+    job.callbackUrl ??
+    `${opts.callbackBaseUrl}/api/crawl-requests/${job.crawlRequestId}/complete`;
 
   let lastErr;
   for (let attempt = 1; attempt <= retries; attempt++) {
