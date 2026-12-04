@@ -14,7 +14,7 @@ VPN, and it sends the result back through a small ssh tunnel you keep open.
 1. Your usual local ODIM setup (the repo, `npm install`, your own `.env.local`).
 2. A d3po account (if `ssh <netid>@d3po.cs.illinois.edu` refuses you, ask the lab admin).
 3. The campus VPN connected.
-4. The worker token, from Hajara, in person or by direct message — never in a channel.
+4. The worker token, from Yasmin, in person or by direct message — never in a channel.
 
 ## One-time setup
 
@@ -29,7 +29,7 @@ VPN, and it sends the result back through a small ssh tunnel you keep open.
    pick the same one, the second person's tunnel fails and they pick another.
 
        DCC_DISPATCH_URL=http://d3po.cs.illinois.edu:5050/dispatch
-       DCC_AUTH_TOKEN=<the token from Hajara>
+       DCC_AUTH_TOKEN=<the token from Yasmin>
        DCC_CALLBACK_BASE_URL=http://127.0.0.1:33NN
 
 ## Each time you use it
@@ -57,6 +57,26 @@ VPN, and it sends the result back through a small ssh tunnel you keep open.
    minimum steps a person would need, obstacles, and issues to fix. The
    panel is an automated first pass, not a finding.
 
+## Apps and tasks to try
+
+All of these are already on the phone, free, and need no account. The first one is the run we validated; the rest are tasks the agent completed in the benchmark, so a failure on them says something about a regression, not the app.
+
+| App | Bundle id | Task |
+|---|---|---|
+| Al Jazeera | `com.aljazeera.mobile` | Open the Sports section and show the latest story. |
+| Audubon Bird Guide | `com.greenmountain.birds` | Find the American Robin in the bird guide and open its page. |
+| Next Spaceflight | `com.nextspaceflight.NextSpaceflight` | Find the next upcoming rocket launch in the schedule and open its mission description. |
+| Google Earth | `com.google.b612` | Search for Mount Apo and switch to 3D terrain view. |
+| NetNewsWire | `com.ranchero.NetNewsWire.iOS` | Tap Add, choose Add Feed, and enter daringfireball.net/feeds/main. |
+| Army-Navy Game | `com.sidearm.fanapp.armynavygame` | Open the news feed, scroll to the oldest visible story, and open its full article. |
+| My Earthquake Alerts | `com.jrustonapps.My-Earthquake-Alerts` | Open a quake's details on the live map to see which network reported it. |
+| Yahoo Weather | `com.yahoo.weather` | Turn on severe weather alerts in settings, then review which alert types you can choose from. |
+| Connects: Arts+Culture | `org.bloomberg.connects.Docent` | Search for Denver Art Museum, open its guide, and play any video or audio listed. |
+| Philadelphia 76ers | `com.yinzcam.nba.phi` | Open the team calendar, switch to upcoming games, and open the first upcoming home game. |
+| Brands For Less | `com.brandsforless.brandsforless` | Search for bodysuit dresses, open a result, and find the free shipping details. |
+
+Any other free app on the phone works too: paste its bundle id or App Store link. Apps with a sign-in wall end as "needs help".
+
 ## Rules of the phone
 
 - Do not touch the lab iPhone while a run is going.
@@ -67,7 +87,7 @@ VPN, and it sends the result back through a small ssh tunnel you keep open.
 ## If something fails
 
 - "WebDriverAgent is not reachable": the phone's automation runner is down;
-  only the admin can restart it. Tell Hajara.
+  only the admin can restart it. Tell Yasmin.
 - "the lab phone is busy / reserved": wait and resubmit.
 - "needs help": the agent hit a sign-in wall or a question nobody could
   answer. Pick a task that needs no account.
@@ -75,9 +95,9 @@ VPN, and it sends the result back through a small ssh tunnel you keep open.
   the step list shows where. Rephrase the task or pick another.
 - The request stays "Dispatched" for more than fifteen minutes: your ssh
   tunnel dropped, so the result could not reach you. Restart the tunnel and
-  tell Hajara the request id from the page's URL; the result is on d3po and
+  tell Yasmin the request id from the page's URL; the result is on d3po and
   can be re-sent.
-- No steps shown: tell Hajara the request id.
+- No steps shown: tell Yasmin the request id.
 
 ## For the maintainer
 
