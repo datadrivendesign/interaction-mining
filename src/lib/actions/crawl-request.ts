@@ -9,6 +9,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { Platform } from "@/lib/utils";
 import { CrawlTargetKind, isIosTarget, isWebsiteUrl } from "@/lib/crawl-target";
+import { findLocalTraceDir, findStepScreenshotPath } from "@/lib/crawl-trace-files";
 import { s3 } from "@/lib/aws";
 import { ActionPayload } from "./types";
 import { requireAuth } from "../auth/auth";
@@ -435,86 +436,20 @@ export async function getCrawlRequestsForUser(
 }
 
 /**
- * Attempts to locate a screenshot on disk for a given step index.
+ * The URL the page loads a step's screenshot from, when the trace is on this
+ * machine: a route that streams the file, instead of a base64 data URL that
+ * made the page several megabytes.
  */
-async function findStepScreenshot(
+function findStepScreenshot(
+  crawlRequestId: string,
   traceDir: string,
   stepIndex: number,
-): Promise<string | null> {
-  const paddedIndex = String(stepIndex).padStart(4, "0");
-  const unpaddedIndex = String(stepIndex);
-
-  const candidatePaths = [
-    path.join(traceDir, "steps", paddedIndex, "screenshot.png"),
-    path.join(traceDir, "steps", unpaddedIndex, "screenshot.png"),
-    path.join(traceDir, "steps", `step-${stepIndex}.png`),
-    path.join(traceDir, "steps", `step-${paddedIndex}.png`),
-    path.join(traceDir, `step-${stepIndex}.png`),
-    path.join(traceDir, `step-${paddedIndex}.png`),
-  ];
-
-  for (const candidate of candidatePaths) {
-    if (fs.existsSync(candidate)) {
-      try {
-        const buffer = await fs.promises.readFile(candidate);
-        return `data:image/png;base64,${buffer.toString("base64")}`;
-      } catch (err) {
-        console.warn(`Failed to read screenshot at ${candidate}:`, err);
-      }
-    }
-  }
-
-  return null;
+): string | null {
+  return findStepScreenshotPath(traceDir, stepIndex)
+    ? `/api/crawl-requests/${crawlRequestId}/steps/${stepIndex}/screenshot`
+    : null;
 }
 
-/**
- * Resolves the trace directory on the local filesystem if it exists.
- */
-async function findLocalTraceDir(
-  crawlRequestId: string,
-  recordedTraceDir?: string | null,
-): Promise<string | null> {
-  if (recordedTraceDir) {
-    if (fs.existsSync(recordedTraceDir)) {
-      return recordedTraceDir;
-    }
-    const baseName = path.basename(recordedTraceDir);
-    const homeDir = process.env.HOME || "";
-    const fromHome = path.join(homeDir, ".dcc", "traces", baseName);
-    if (fs.existsSync(fromHome)) {
-      return fromHome;
-    }
-    const fromCwd = path.join(process.cwd(), recordedTraceDir);
-    if (fs.existsSync(fromCwd)) {
-      return fromCwd;
-    }
-  }
-
-  // Check ~/.dcc/traces for crawl-${crawlRequestId}*
-  const homeDir = process.env.HOME || "";
-  const dccTracesDir = path.join(homeDir, ".dcc", "traces");
-  if (fs.existsSync(dccTracesDir)) {
-    try {
-      const entries = await fs.promises.readdir(dccTracesDir, { withFileTypes: true });
-      const matches = entries
-        .filter((entry) => entry.isDirectory() && entry.name.startsWith(`crawl-${crawlRequestId}`))
-        .map((entry) => path.join(dccTracesDir, entry.name));
-
-      if (matches.length > 0) {
-        matches.sort((a, b) => {
-          const statA = fs.statSync(a);
-          const statB = fs.statSync(b);
-          return statB.mtimeMs - statA.mtimeMs;
-        });
-        return matches[0];
-      }
-    } catch (err) {
-      console.warn("Failed to search ~/.dcc/traces:", err);
-    }
-  }
-
-  return null;
-}
 
 /**
  * Attempts to load crawl trace data from S3/MinIO.
@@ -590,6 +525,7 @@ async function loadUsabilityFromDisk(
  */
 async function loadTraceFromDisk(
   traceDir: string,
+  crawlRequestId: string,
 ): Promise<CrawlTraceData | null> {
   const resultPath = path.join(traceDir, "result.json");
   if (!fs.existsSync(resultPath)) return null;
@@ -608,7 +544,7 @@ async function loadTraceFromDisk(
         } else if (typeof step.screenshotUrl === "string" && step.screenshotUrl) {
           screenshotUrl = step.screenshotUrl;
         } else {
-          screenshotUrl = await findStepScreenshot(traceDir, stepNum);
+          screenshotUrl = findStepScreenshot(crawlRequestId, traceDir, stepNum);
         }
 
         return {
@@ -677,7 +613,7 @@ export async function getCrawlTrace(
     if (!trace) {
       const localDir = await findLocalTraceDir(crawlRequestId, crawlRequest.traceDir);
       if (localDir) {
-        trace = await loadTraceFromDisk(localDir);
+        trace = await loadTraceFromDisk(localDir, crawlRequestId);
       }
     }
 
