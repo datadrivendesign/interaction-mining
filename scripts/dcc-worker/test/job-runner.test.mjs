@@ -49,6 +49,8 @@ test("runJob spawns dcc with the expected args and returns the parsed result", a
     "--trace-dir", result.traceDir,
     "--max-steps", "12",
     "--max-ms", "600000",
+    "--verify-done",
+    "--auto-answer", "2",
   ]);
 });
 
@@ -190,5 +192,26 @@ test("buildRunArgs drives the lab phone for an iOS target instead of a browser U
     "--trace-dir", "/traces/crawl-req-3-1",
     "--max-steps", "20",
     "--max-ms", "600000",
+    "--verify-done",
+    "--auto-answer", "2",
   ]);
+});
+
+test("buildRunArgs names the app to dcc when the iOS target carries one", async () => {
+  const { buildRunArgs } = await import("../job-runner.mjs");
+  const args = buildRunArgs(
+    { crawlRequestId: "req-4", targetInput: "com.aljazeera.mobile", description: "open sports" },
+    {
+      dccCliPath: "/dcc/cli/dist/cli.js",
+      target: { kind: "ios", udid: "UDID-1", wdaUrl: "http://127.0.0.1:8100", app: { bundleId: "com.aljazeera.mobile", name: "Al Jazeera" } },
+      autoAnswer: 1,
+    },
+    "/traces/crawl-req-4-1",
+  );
+  const at = (flag) => args[args.indexOf(flag) + 1];
+  assert.equal(at("--app"), "com.aljazeera.mobile");
+  assert.equal(at("--app-name"), "Al Jazeera");
+  assert.equal(at("--auto-answer"), "1");
+  assert.ok(args.includes("--verify-done"));
+  assert.ok(args.indexOf("--app") > args.indexOf("--wda-url") && args.indexOf("--app") < args.indexOf("--goal"));
 });

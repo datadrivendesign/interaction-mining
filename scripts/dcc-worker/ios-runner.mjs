@@ -324,7 +324,7 @@ export async function runIosJob(job, opts) {
       ...(opts.model !== undefined ? { model: opts.model } : {}),
       ...(opts.maxSteps !== undefined ? { maxSteps: opts.maxSteps } : {}),
       ...(opts.maxMs !== undefined ? { maxMs: opts.maxMs } : {}),
-      target: { kind: "ios", udid: opts.udid, wdaUrl },
+      target: { kind: "ios", udid: opts.udid, wdaUrl, app: { bundleId: app.bundleId, name: app.name } },
       spawnFn,
       ...(opts.readFileFn !== undefined ? { readFileFn: opts.readFileFn } : {}),
     });

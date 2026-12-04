@@ -24,16 +24,32 @@ export function buildRunArgs(job, opts, traceDir) {
     target.kind === "ios"
       ? ["--target", `ios-device:${target.udid}`, "--wda-url", target.wdaUrl]
       : ["--target", "web", "--url", job.targetInput];
+  // The task's app, when known: dcc tells the planner what the navigation
+  // actions do inside it, relaunches it when the planner wants it back from
+  // the launcher, and reads "go to the home screen" as the app's main screen.
+  const app =
+    target.kind === "ios" && target.app?.bundleId
+      ? ["--app", target.app.bundleId, ...(target.app.name ? ["--app-name", target.app.name] : [])]
+      : [];
   return [
     opts.dccCliPath,
     "run",
     ...where,
+    ...app,
     "--goal", job.description,
     "--brain", "qwen",
     "--model", model,
     "--trace-dir", traceDir,
     "--max-steps", String(maxSteps),
     "--max-ms", String(maxMs),
+    // Audit every success claim against the screen (the goal's key points,
+    // any unpressed Save/Done control); a rejected claim goes back to the
+    // planner. The benchmark ran with this on; the agent's own "done" is the
+    // most inflated signal in the traces.
+    "--verify-done",
+    // Nobody is watching a queued run: the agent's questions get a fixed
+    // policy answer (never credentials) twice, then the run ends as needs help.
+    "--auto-answer", String(opts.autoAnswer ?? 2),
   ];
 }
 
