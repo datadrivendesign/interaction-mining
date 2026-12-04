@@ -198,6 +198,17 @@ export function UsabilityPanel({ usability, steps, onSelectStep }: UsabilityPane
             numbers below are still valid.
           </div>
         )}
+        {metrics.loop && (
+          <div className="text-xs rounded-md border border-amber-500/30 bg-amber-500/5 text-amber-700 dark:text-amber-400 p-2.5">
+            The agent went back and forth between the same screens{" "}
+            {metrics.loop.count} times (steps {metrics.loop.firstStep + 1}–
+            {metrics.loop.lastStep + 1}), repeating{" "}
+            <span className="font-mono">{metrics.loop.actions.join(" / ")}</span>.
+            That is usually a tap landing somewhere other than the control the
+            agent named, not an interface problem; read any issue the model
+            reports at those steps with that in mind.
+          </div>
+        )}
       </CardHeader>
 
       <CardContent className="px-4 sm:px-5 pb-5 pt-0 flex flex-col gap-5">

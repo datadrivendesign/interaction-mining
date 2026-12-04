@@ -37,6 +37,7 @@ export const OBSTACLE_KINDS = Object.freeze([
   "wall",
   "performance",
   "content",
+  "agent",
   "other",
 ]);
 
@@ -171,6 +172,30 @@ export function computeMetrics({ status, steps, artifacts, session, findings }) 
     if (i > 0 && sameAction(steps[i - 1]?.action, action)) repeatedActions++;
   }
 
+  // Back-and-forth: a step that returns to the screen of two steps earlier
+  // after leaving it. The Al Jazeera run (2026-12-03) alternated Topics and
+  // Listen for eleven steps because a tap aimed at a half-hidden row landed
+  // on the tab bar; the judge read it as a broken link in the app. The judge
+  // is told about the pattern so it attributes it to the agent.
+  const loopSteps = [];
+  for (let i = 2; i < n; i++) {
+    if (keys[i] && keys[i] === keys[i - 2] && keys[i] !== keys[i - 1]) {
+      loopSteps.push(i);
+    }
+  }
+  const backAndForth = loopSteps.length;
+  let loop = null;
+  if (backAndForth >= 3) {
+    const first = loopSteps[0] - 2;
+    const last = loopSteps[loopSteps.length - 1];
+    const actions = [];
+    for (let i = first; i <= last; i++) {
+      const d = describeAction(steps[i]?.action);
+      if (!actions.includes(d)) actions.push(d);
+    }
+    loop = { firstStep: first, lastStep: last, count: backAndForth, actions };
+  }
+
   const thinkMs = steps.reduce(
     (acc, s) => acc + (typeof s?.latencyMs === "number" ? s.latencyMs : 0),
     0,
@@ -202,6 +227,8 @@ export function computeMetrics({ status, steps, artifacts, session, findings }) 
     deadActions,
     repeatedActions,
     backtracks,
+    backAndForth,
+    loop,
     executionFailures,
     findingsCount: Array.isArray(findings) ? findings.length : 0,
     helpRequested: status === "needs_help",
@@ -224,6 +251,8 @@ export function lostness(distinctScreens, screensVisited, minimumScreens) {
 const JUDGE_SYSTEM_PROMPT = `You are a usability evaluator. You will review a recorded attempt by an automated agent to complete one task in an app or website. You get the task, the agent's step-by-step reasoning and actions, and the screenshot the agent saw at each step (the images are in step order; the step list says which image belongs to which step).
 
 Judge the INTERFACE, not the agent. Separate problems caused by the design (hidden or unlabeled controls, unclear wording, missing feedback, dead ends, sign-in or paywall walls, slow or broken screens) from the agent's own mistakes, and only report design problems as issues.
+
+Agent mistakes look like this: the same tap repeated with the same wrong result; going back and forth between two screens; a tap that opens something other than the control the agent named (the control was partly off screen or the tap was mis-aimed); giving up early. Report those under obstacles with kind "agent". They are never issues, and a control is not "broken" because the agent's tap on it kept landing elsewhere — call a control broken only when a screenshot shows the control itself, clearly tapped, leading to the wrong place.
 
 Score with standard usability measures:
 - taskCompleted: "yes", "partial" or "no" — judged from the screenshots, not from what the agent claimed.
@@ -313,6 +342,18 @@ export function buildJudgeInput({
       `${metrics.executionFailures} actions the driver could not perform, ` +
       `${Math.round(metrics.durationMs / 1000)} s wall clock.`,
   );
+  if (metrics.loop) {
+    const { firstStep, lastStep, count, actions } = metrics.loop;
+    lines.push(
+      `Pattern: steps ${firstStep}–${lastStep} went back and forth between the ` +
+        `same screens ${count} times, repeating ${actions.join(" / ")}. ` +
+        `This is the agent re-trying a tap that keeps landing somewhere other ` +
+        `than the control it names (a control partly off screen, a mis-aimed ` +
+        `tap). Treat it as an agent error (obstacle kind "agent"), not as a ` +
+        `defect of that control, unless a screenshot shows the control itself ` +
+        `leading to the wrong place.`,
+    );
+  }
   lines.push("");
   lines.push("Steps (0-based, as the agent saw them):");
   for (let i = 0; i < steps.length; i++) {
@@ -331,6 +372,9 @@ export function buildJudgeInput({
       `Step ${i}${img ? ` (image ${img})` : " (no image)"}` +
         (art.locator ? ` at ${art.locator}` : "") +
         `: action = ${describeAction(step.action)}` +
+        (typeof step.targetLabel === "string" && step.targetLabel
+          ? `; aimed at ${step.targetLabel}`
+          : "") +
         (step.reason ? `; reasoning = ${step.reason}` : "") +
         (step.reflection ? `; reflection = ${step.reflection}` : "") +
         [changed, exec].filter(Boolean).map((s) => `; ${s}`).join(""),

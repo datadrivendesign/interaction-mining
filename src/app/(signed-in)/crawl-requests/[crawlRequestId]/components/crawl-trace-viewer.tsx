@@ -381,6 +381,7 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
                       <div>• WebDriverAgent must be running on the lab machine (the admin starts it with <code className="font-mono">dcc wda</code>).</div>
                       <div>• Only free App Store apps can be installed automatically; a paid app has to be installed on the phone by hand first.</div>
                       <div>• Apps that need an account end as &quot;needs help&quot;: the agent never signs in.</div>
+                      <div>• &quot;Stuck in a cycle&quot; means the agent kept alternating between the same screens; the step list shows where, and the Usability panel notes the loop.</div>
                     </>
                   ) : (
                     <>

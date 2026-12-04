@@ -326,3 +326,83 @@ test("assessUsability returns null when disabled or when there are no steps", as
     null,
   );
 });
+
+// Al Jazeera on the lab iPhone, 2026-12-03: Top Stories → Topics, then
+// Topics ↔ Listen for eleven steps because a tap aimed at a half-hidden
+// "Sport" row landed on the tab bar. The judge called the Topics menu
+// broken; the metrics now name the loop so it can be attributed to the agent.
+const LOOP_STEPS = [];
+const LOOP_ARTIFACTS = [];
+for (let i = 0; i < 12; i++) {
+  const screen = i === 0 ? "top" : i % 2 === 1 ? "topics" : "listen";
+  const index = i === 0 ? 17 : i % 2 === 1 ? 10 : 21;
+  LOOP_STEPS.push({
+    step: i,
+    reason: i === 0 ? "open Topics" : i % 2 === 1 ? "tap Sport" : "back to Topics",
+    action: { type: "click", target: { by: "index", index } },
+    targetLabel: i === 0 ? 'Other "Topics"' : i % 2 === 1 ? 'Button "Sport, Manchester United crisis"' : 'Other "Topics"',
+    latencyMs: 1000,
+    capturedAt: `2026-12-04T00:4${Math.min(9, i)}:00.000Z`,
+  });
+  LOOP_ARTIFACTS.push({
+    step: i,
+    locator: "com.aljazeera.mobile",
+    screenKey: `com.aljazeera.mobile#${screen}`,
+    executionOk: true,
+    screenshotBase64: null,
+  });
+}
+
+test("computeMetrics names a back-and-forth loop between the same screens", () => {
+  const metrics = computeMetrics({
+    status: "budget_exhausted",
+    steps: LOOP_STEPS,
+    artifacts: LOOP_ARTIFACTS,
+    session: null,
+    findings: [],
+  });
+  // steps 3..11 each return to the screen of two steps earlier
+  assert.equal(metrics.backAndForth, 9);
+  assert.deepEqual(metrics.loop, {
+    firstStep: 1,
+    lastStep: 11,
+    count: 9,
+    actions: ["click target=#10", "click target=#21"],
+  });
+  assert.equal(metrics.backtracks, 9);
+});
+
+test("computeMetrics reports no loop for an ordinary backtrack", () => {
+  const metrics = computeMetrics({
+    status: "success",
+    steps: LOOP_STEPS.slice(0, 4),
+    artifacts: LOOP_ARTIFACTS.slice(0, 4),
+    session: null,
+    findings: [],
+  });
+  assert.equal(metrics.backAndForth, 1);
+  assert.equal(metrics.loop, null);
+});
+
+test("buildJudgeInput tells the judge about the loop and what each tap aimed at", () => {
+  const metrics = computeMetrics({
+    status: "budget_exhausted",
+    steps: LOOP_STEPS,
+    artifacts: LOOP_ARTIFACTS,
+    session: null,
+    findings: [],
+  });
+  const { content } = buildJudgeInput({
+    task: "Open the Sports section",
+    target: "Al Jazeera",
+    platform: "ios",
+    status: "budget_exhausted",
+    steps: LOOP_STEPS,
+    artifacts: LOOP_ARTIFACTS,
+    metrics,
+    findings: [],
+  });
+  assert.match(content, /Pattern: steps 1–11 went back and forth between the same screens 9 times, repeating click target=#10 \/ click target=#21/);
+  assert.match(content, /Treat it as an agent error/);
+  assert.match(content, /Step 1 \(no image\)[^\n]*aimed at Button "Sport, Manchester United crisis"/);
+});

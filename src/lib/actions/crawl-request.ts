@@ -94,6 +94,16 @@ export interface CrawlUsabilityMetrics {
   deadActions: number;
   repeatedActions: number;
   backtracks: number;
+  /** Steps that returned to the screen of two steps earlier (A→B→A). */
+  backAndForth?: number;
+  /** Present when the run went back and forth between the same screens three
+   *  or more times: the agent re-trying a tap that keeps landing elsewhere. */
+  loop?: {
+    firstStep: number;
+    lastStep: number;
+    count: number;
+    actions: string[];
+  } | null;
   executionFailures: number;
   findingsCount: number;
   helpRequested: boolean;
