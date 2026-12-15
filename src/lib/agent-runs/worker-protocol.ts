@@ -194,8 +194,8 @@ export type CompleteBody = z.infer<typeof completeBodySchema>;
 
 /**
  * One finished step while the run is still going: the fields of dcc's
- * record.json that the run page shows. Strict, so a screenshot key (or any
- * other field) is refused until the app knows what to do with it.
+ * record.json that the run page shows, and the key of its screenshot once
+ * the worker has uploaded it. Strict: any other field is refused.
  */
 export const progressStepSchema = z
   .object({
@@ -205,6 +205,7 @@ export const progressStepSchema = z
     action: z.object({ type: z.string().max(100) }).passthrough(),
     latencyMs: z.number().nonnegative().optional(),
     capturedAt: z.string().max(40).optional(),
+    screenshotKey: z.string().max(200).optional(),
   })
   .strict();
 
@@ -219,6 +220,26 @@ export const progressBodySchema = z
   .strict();
 
 export type ProgressBody = z.infer<typeof progressBodySchema>;
+
+/**
+ * A screenshot key in a progress body that is not that step's own key for
+ * this run, or null when all are. Stricter than a completion: the worker
+ * got each key from upload-urls for that very step.
+ */
+export function foreignProgressKey(
+  agentRunId: string,
+  body: ProgressBody,
+): string | null {
+  for (const step of body.steps) {
+    if (
+      step.screenshotKey !== undefined &&
+      step.screenshotKey !== stepScreenshotKey(agentRunId, step.step)
+    ) {
+      return step.screenshotKey;
+    }
+  }
+  return null;
+}
 
 const storedProgressSchema = z.object({
   leaseId: z.string(),

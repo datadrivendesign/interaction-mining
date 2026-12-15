@@ -515,9 +515,8 @@ export function AgentRunViewer({ agentRun, trace }: AgentRunViewerProps) {
             >
               <Loader2 className="size-4 shrink-0 animate-spin" />
               <span>
-                Running: step {steps.length} so far. New steps appear every few
-                seconds; screenshots and the usability assessment come when the
-                run finishes.
+                Running: step {steps.length} so far. The usability assessment
+                comes when the run finishes.
               </span>
             </div>
           )}
@@ -775,7 +774,7 @@ export function AgentRunViewer({ agentRun, trace }: AgentRunViewerProps) {
                       <ImageIcon className="size-12 opacity-30" />
                       <p className="text-sm">
                         {isRunning
-                          ? "The screenshot appears when the run finishes."
+                          ? "Uploading screenshot…"
                           : "No screenshot captured for this step."}
                       </p>
                     </div>

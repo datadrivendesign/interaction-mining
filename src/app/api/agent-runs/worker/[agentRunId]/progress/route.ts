@@ -1,13 +1,15 @@
 // POST /api/agent-runs/worker/<id>/progress
 //
-// The steps a running run has finished so far (dcc's step records, no
-// images), so the run page can show them before the run ends. Each call
-// replaces the last; stored as agent-runs/<id>/progress.json. 409 means this
-// worker no longer holds the run.
+// The steps a running run has finished so far (dcc's step records, with the
+// key of each screenshot already uploaded through upload-urls), so the run
+// page can show them before the run ends. Each call replaces the last;
+// stored as agent-runs/<id>/progress.json. 409 means this worker no longer
+// holds the run.
 import { NextRequest, NextResponse } from "next/server";
 
 import {
   MAX_PROGRESS_BYTES,
+  foreignProgressKey,
   progressBodySchema,
 } from "@/lib/agent-runs/worker-protocol";
 import {
@@ -31,6 +33,9 @@ export async function POST(
   if (!parsed.ok) return parsed.response;
   const id = await parseRunId(params);
   if (!id.ok) return id.response;
+  if (foreignProgressKey(id.id, parsed.body) !== null) {
+    return jsonError(400, "A screenshot key does not belong to its step.");
+  }
   const missing = storageMissing();
   if (missing) return missing;
 

@@ -450,8 +450,8 @@ async function loadTraceFromS3(
 
 /**
  * The steps a running run has reported so far (progress.json), from its
- * current lease only. Empty on any read error: the page then shows the plain
- * "in progress" state. Screenshots arrive with the final result.
+ * current lease only, with signed links for the screenshots uploaded so far.
+ * Empty on any read error: the page then shows the plain "in progress" state.
  */
 async function loadLiveSteps(
   agentRunId: string,
@@ -460,10 +460,12 @@ async function loadLiveSteps(
   if (!process.env._AWS_UPLOAD_BUCKET || !leaseId) return [];
   try {
     const stored = await getJson(progressKey(agentRunId));
-    return liveSteps(stored, leaseId).map((step) => ({
-      ...step,
-      screenshotUrl: null,
-    }));
+    return await Promise.all(
+      liveSteps(stored, leaseId).map(async ({ screenshotKey, ...step }) => ({
+        ...step,
+        screenshotUrl: await screenshotUrl(agentRunId, screenshotKey),
+      })),
+    );
   } catch {
     return [];
   }

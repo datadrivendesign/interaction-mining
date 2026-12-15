@@ -9,6 +9,7 @@ import {
   claimDecision,
   completeBodySchema,
   finalStatus,
+  foreignProgressKey,
   foreignScreenshotKey,
   isStepScreenshotKey,
   leaseExpiry,
@@ -231,9 +232,27 @@ describe("progress", () => {
     );
   });
 
-  it("refuses screenshot keys, unknown fields, bad leases and oversize text", () => {
+  it("accepts a step's own screenshot key and no other", () => {
+    const withKey = (n: number, key: string) => ({
+      leaseId: LEASE,
+      steps: [step(0), { ...step(n), screenshotKey: key }],
+    });
+    const own = withKey(1, stepScreenshotKey(RUN, 1));
+    assert.equal(progressBodySchema.safeParse(own).success, true);
+    assert.equal(foreignProgressKey(RUN, own), null);
+    // Another step's key, another run's key, anything else.
+    for (const key of [
+      stepScreenshotKey(RUN, 0),
+      stepScreenshotKey(OTHER, 1),
+      `agent-runs/${RUN}/result.json`,
+      "x",
+    ]) {
+      assert.equal(foreignProgressKey(RUN, withKey(1, key)), key);
+    }
+  });
+
+  it("refuses unknown fields, bad leases and oversize text", () => {
     const refused = [
-      { leaseId: LEASE, steps: [{ ...step(0), screenshotKey: "x" }] },
       { leaseId: LEASE, steps: [{ ...step(0), extra: true }] },
       { leaseId: LEASE, steps: [step(0)], extra: true },
       { leaseId: "not-a-uuid", steps: [step(0)] },
