@@ -2,12 +2,18 @@
 
 import { Prisma } from "@prisma/client";
 import { isValidObjectId } from "mongoose";
-import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { Platform } from "@/lib/utils";
 import { TargetKind, isIosTarget, isWebsiteUrl } from "@/lib/agent-run-target";
-import { s3 } from "@/lib/aws";
+import {
+  generateSignedCloudFrontURL,
+  getJson,
+} from "@/lib/aws/s3/server-internal";
+import {
+  isStepScreenshotKey,
+  resultKey,
+} from "@/lib/agent-runs/worker-protocol";
 import { ActionPayload } from "./types";
 import { requireAuth } from "../auth/auth";
 import { isAdmin, isLabMember, roleDenied } from "@/lib/auth/roles";
@@ -364,57 +370,71 @@ export async function getAgentRunsForUser(
 }
 
 /**
- * Attempts to load agent run trace data from S3/MinIO.
+ * The link the page loads a step's screenshot from: a signed CloudFront URL
+ * (2 hours), or the MinIO object locally. Only keys under this run's prefix
+ * are signed, whatever result.json says.
+ */
+async function screenshotUrl(
+  agentRunId: string,
+  key: unknown,
+): Promise<string | null> {
+  if (typeof key !== "string" || !isStepScreenshotKey(agentRunId, key)) {
+    return null;
+  }
+  if (process.env.USE_MINIO_STORE === "true") {
+    return `${process.env.MINIO_ENDPOINT}/${process.env._AWS_UPLOAD_BUCKET}/${key}`;
+  }
+  const signed = await generateSignedCloudFrontURL(key);
+  return signed.ok ? signed.data.signedUrl : null;
+}
+
+/**
+ * Reads the run's result.json from the upload bucket; null when there is
+ * none yet (queued, running, or failed before a result).
  */
 async function loadTraceFromS3(
   agentRunId: string,
 ): Promise<AgentRunTraceData | null> {
-  const bucket = process.env._AWS_UPLOAD_BUCKET;
-  if (!bucket) return null;
+  if (!process.env._AWS_UPLOAD_BUCKET) return null;
 
+  let data: Record<string, unknown>;
   try {
-    const command = new GetObjectCommand({
-      Bucket: bucket,
-      Key: `traces/crawls/${agentRunId}/result.json`,
-    });
-    const response = await s3.send(command);
-    const text = await response.Body?.transformToString();
-    if (!text) return null;
-
-    const data = JSON.parse(text);
-    const steps: AgentRunStep[] = (data.steps || []).map(
-      (step: AgentRunStep) => {
-        let screenshotUrl = step.screenshotUrl || null;
-        if (!screenshotUrl) {
-          const stepKey = `traces/crawls/${agentRunId}/steps/${step.step}.png`;
-          if (process.env.USE_MINIO_STORE === "true") {
-            screenshotUrl = `${process.env.MINIO_ENDPOINT}/${bucket}/${stepKey}`;
-          } else if (process.env.NEXT_PUBLIC_AWS_CLOUDFRONT_URL) {
-            screenshotUrl = `${process.env.NEXT_PUBLIC_AWS_CLOUDFRONT_URL}/${stepKey}`;
-          }
-        }
-        return {
-          ...step,
-          screenshotUrl,
-        };
-      },
-    );
-
-    return {
-      status: data.status || "unknown",
-      error: data.error || null,
-      findings: data.findings || [],
-      apps: data.apps || [],
-      steps,
-      usability: coerceUsability(data.usability),
-    };
+    const json = await getJson(resultKey(agentRunId));
+    if (!json || typeof json !== "object") return null;
+    data = json as Record<string, unknown>;
   } catch {
     return null;
   }
+
+  const rawSteps = Array.isArray(data.steps) ? data.steps : [];
+  const steps = await Promise.all(
+    rawSteps
+      .filter(
+        (step): step is AgentRunStep & { screenshotKey?: unknown } =>
+          !!step && typeof step === "object" && typeof step.step === "number",
+      )
+      .map(async ({ screenshotKey, ...step }) => ({
+        ...step,
+        screenshotUrl: await screenshotUrl(agentRunId, screenshotKey),
+      })),
+  );
+
+  return {
+    status: typeof data.status === "string" ? data.status : "unknown",
+    error: typeof data.error === "string" ? data.error : null,
+    findings: Array.isArray(data.findings)
+      ? data.findings.filter((f): f is string => typeof f === "string")
+      : [],
+    apps: Array.isArray(data.apps)
+      ? (data.apps as Array<{ locator: string }>)
+      : [],
+    steps,
+    usability: coerceUsability(data.usability),
+  };
 }
 
 /**
- * Fetches a agent run and its associated trace run details.
+ * Fetches an agent run and its associated trace run details.
  * @param agentRunId Id of the agent run to inspect.
  */
 export async function getAgentRunTrace(

@@ -188,6 +188,18 @@ export function AgentRunViewer({ agentRun, trace }: AgentRunViewerProps) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [hasSteps, steps.length]);
 
+  // Reload the server data while the run is going (every 15 s, only while the
+  // tab is visible), and well before signed screenshot links expire (2 h).
+  const inProgress =
+    agentRun.status === "QUEUED" || agentRun.status === "RUNNING";
+  useEffect(() => {
+    const everyMs = inProgress ? 15_000 : 90 * 60_000;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") router.refresh();
+    }, everyMs);
+    return () => window.clearInterval(timer);
+  }, [inProgress, router]);
+
   const handleRefresh = () => {
     setIsRefreshing(true);
     router.refresh();
