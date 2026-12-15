@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -188,17 +188,36 @@ export function AgentRunViewer({ agentRun, trace }: AgentRunViewerProps) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [hasSteps, steps.length]);
 
-  // Reload the server data while the run is going (every 15 s, only while the
-  // tab is visible), and well before signed screenshot links expire (2 h).
-  const inProgress =
-    agentRun.status === "QUEUED" || agentRun.status === "RUNNING";
+  // A running run's steps arrive while you watch (the worker reports them
+  // every few seconds). Follow the newest step only if you were already on
+  // the last one, so reading an earlier step is never interrupted.
+  const isRunning = agentRun.status === "RUNNING";
+  const seenStepCount = useRef(steps.length);
   useEffect(() => {
-    const everyMs = inProgress ? 15_000 : 90 * 60_000;
+    const before = seenStepCount.current;
+    seenStepCount.current = steps.length;
+    if (steps.length === 0) return;
+    setActiveStepIndex((idx) => {
+      if (idx > steps.length - 1) return steps.length - 1;
+      if (steps.length > before && idx === before - 1) return steps.length - 1;
+      return idx;
+    });
+  }, [steps.length]);
+
+  // Reload the server data while the run is going (every 10 s while it runs,
+  // 15 s while queued, only while the tab is visible), and well before signed
+  // screenshot links expire (2 h).
+  const everyMs = isRunning
+    ? 10_000
+    : agentRun.status === "QUEUED"
+      ? 15_000
+      : 90 * 60_000;
+  useEffect(() => {
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") router.refresh();
     }, everyMs);
     return () => window.clearInterval(timer);
-  }, [inProgress, router]);
+  }, [everyMs, router]);
 
   const handleRefresh = () => {
     setIsRefreshing(true);
@@ -489,6 +508,19 @@ export function AgentRunViewer({ agentRun, trace }: AgentRunViewerProps) {
       ) : (
         /* Steps View: Split Layout */
         <div className="flex flex-col gap-4">
+          {isRunning && (
+            <div
+              role="status"
+              className="flex items-center gap-2 rounded-md border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-amber-700 sm:text-sm dark:text-amber-400"
+            >
+              <Loader2 className="size-4 shrink-0 animate-spin" />
+              <span>
+                Running: step {steps.length} so far. New steps appear every few
+                seconds; screenshots and the usability assessment come when the
+                run finishes.
+              </span>
+            </div>
+          )}
           {/* Quick Step Pills */}
           <div className="flex scrollbar-thin items-center gap-1.5 overflow-x-auto pb-1">
             <span className="mr-1 shrink-0 text-xs font-medium text-muted-foreground">
@@ -742,7 +774,9 @@ export function AgentRunViewer({ agentRun, trace }: AgentRunViewerProps) {
                     <div className="flex flex-col items-center justify-center gap-2 p-8 text-center text-neutral-400">
                       <ImageIcon className="size-12 opacity-30" />
                       <p className="text-sm">
-                        No screenshot captured for this step.
+                        {isRunning
+                          ? "The screenshot appears when the run finishes."
+                          : "No screenshot captured for this step."}
                       </p>
                     </div>
                   )}

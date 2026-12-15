@@ -24,6 +24,10 @@ export const MAX_STEPS = 60;
 export const MAX_SCREENSHOT_BYTES = 10 * 1024 * 1024;
 /** The completion body: result JSON with keys, never images. */
 export const MAX_RESULT_BYTES = 2 * 1024 * 1024;
+/** A progress body: the step records so far, never images. */
+export const MAX_PROGRESS_BYTES = 1024 * 1024;
+/** Longest reason or reflection a progress step may carry. */
+export const MAX_STEP_TEXT = 4000;
 
 export const STEP_FAILED_TWICE =
   "The worker stopped before finishing, twice. Start a new run to try again.";
@@ -43,6 +47,11 @@ export function stepScreenshotKey(agentRunId: string, step: number): string {
 
 export function resultKey(agentRunId: string): string {
   return `${runPrefix(agentRunId)}result.json`;
+}
+
+/** The steps so far of a running run, rewritten whole on each update. */
+export function progressKey(agentRunId: string): string {
+  return `${runPrefix(agentRunId)}progress.json`;
 }
 
 /** True for exactly the keys stepScreenshotKey makes for this run. */
@@ -182,6 +191,54 @@ export const completeBodySchema = z
   .strict();
 
 export type CompleteBody = z.infer<typeof completeBodySchema>;
+
+/**
+ * One finished step while the run is still going: the fields of dcc's
+ * record.json that the run page shows. Strict, so a screenshot key (or any
+ * other field) is refused until the app knows what to do with it.
+ */
+export const progressStepSchema = z
+  .object({
+    step: z.number().int().min(0).max(9999),
+    reason: z.string().max(MAX_STEP_TEXT).optional(),
+    reflection: z.string().max(MAX_STEP_TEXT).optional(),
+    action: z.object({ type: z.string().max(100) }).passthrough(),
+    latencyMs: z.number().nonnegative().optional(),
+    capturedAt: z.string().max(40).optional(),
+  })
+  .strict();
+
+export type ProgressStep = z.infer<typeof progressStepSchema>;
+
+/** Every step so far; each update replaces the last. */
+export const progressBodySchema = z
+  .object({
+    leaseId: leaseIdSchema,
+    steps: z.array(progressStepSchema).max(MAX_STEPS),
+  })
+  .strict();
+
+export type ProgressBody = z.infer<typeof progressBodySchema>;
+
+const storedProgressSchema = z.object({
+  leaseId: z.string(),
+  steps: z.array(progressStepSchema).max(MAX_STEPS),
+});
+
+/**
+ * The steps to show from a stored progress.json, in step order. Empty when
+ * the file is missing or malformed, or when another attempt wrote it: a
+ * retried run starts again at step 0 and must not show the stopped attempt.
+ */
+export function liveSteps(
+  stored: unknown,
+  currentLeaseId: string | null,
+): ProgressStep[] {
+  if (!currentLeaseId) return [];
+  const parsed = storedProgressSchema.safeParse(stored);
+  if (!parsed.success || parsed.data.leaseId !== currentLeaseId) return [];
+  return [...parsed.data.steps].sort((a, b) => a.step - b.step);
+}
 
 /** The first step key that does not belong to this run, or null. */
 export function foreignScreenshotKey(

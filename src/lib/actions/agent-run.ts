@@ -12,6 +12,8 @@ import {
 } from "@/lib/aws/s3/server-internal";
 import {
   isStepScreenshotKey,
+  liveSteps,
+  progressKey,
   resultKey,
 } from "@/lib/agent-runs/worker-protocol";
 import { ActionPayload } from "./types";
@@ -447,6 +449,27 @@ async function loadTraceFromS3(
 }
 
 /**
+ * The steps a running run has reported so far (progress.json), from its
+ * current lease only. Empty on any read error: the page then shows the plain
+ * "in progress" state. Screenshots arrive with the final result.
+ */
+async function loadLiveSteps(
+  agentRunId: string,
+  leaseId: string | null,
+): Promise<AgentRunStep[]> {
+  if (!process.env._AWS_UPLOAD_BUCKET || !leaseId) return [];
+  try {
+    const stored = await getJson(progressKey(agentRunId));
+    return liveSteps(stored, leaseId).map((step) => ({
+      ...step,
+      screenshotUrl: null,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Fetches an agent run and its associated trace run details.
  * @param agentRunId Id of the agent run to inspect.
  */
@@ -483,7 +506,8 @@ export async function getAgentRunTrace(
     // Traces live in S3; this app never reads the worker's local copy.
     let trace = await loadTraceFromS3(agentRunId);
 
-    // Fallback if no trace file exists yet
+    // Fallback if no trace file exists yet: a running run shows the steps
+    // it has reported so far.
     if (!trace) {
       trace = {
         status: agentRun.status.toLowerCase(),
@@ -492,7 +516,10 @@ export async function getAgentRunTrace(
           (agentRun.status === "FAILED"
             ? "The run failed before recording steps."
             : null),
-        steps: [],
+        steps:
+          agentRun.status === "RUNNING"
+            ? await loadLiveSteps(agentRunId, agentRun.leaseId)
+            : [],
         findings: [],
         usability: null,
       };

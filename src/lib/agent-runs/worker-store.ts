@@ -11,9 +11,11 @@ import {
   finalStatus,
   foreignScreenshotKey,
   leaseExpiry,
+  progressKey,
   resultKey,
   stepScreenshotKey,
   type CompleteBody,
+  type ProgressBody,
 } from "./worker-protocol";
 
 /**
@@ -174,6 +176,29 @@ export async function screenshotUploadUrls(
       return { step, key, url };
     }),
   );
+}
+
+/**
+ * Stores the steps so far as agent-runs/<id>/progress.json, or false without
+ * the lease. The file carries the lease id: if this worker loses the run
+ * between the check and the write, the run page ignores the file, because it
+ * shows progress only from the run's current lease.
+ */
+export async function saveProgress(
+  agentRunId: string,
+  body: ProgressBody,
+  now = new Date(),
+): Promise<boolean> {
+  if (!(await holdsLease(agentRunId, body.leaseId))) return false;
+  await putJson(
+    progressKey(agentRunId),
+    JSON.stringify({
+      leaseId: body.leaseId,
+      updatedAt: now.toISOString(),
+      steps: body.steps,
+    }),
+  );
+  return true;
 }
 
 export type CompleteOutcome =

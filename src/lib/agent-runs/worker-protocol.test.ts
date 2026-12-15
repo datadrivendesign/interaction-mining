@@ -5,12 +5,16 @@ import {
   LEASE_MS,
   MAX_ATTEMPTS,
   MAX_STEPS,
+  MAX_STEP_TEXT,
   claimDecision,
   completeBodySchema,
   finalStatus,
   foreignScreenshotKey,
   isStepScreenshotKey,
   leaseExpiry,
+  liveSteps,
+  progressBodySchema,
+  progressKey,
   resultKey,
   stepScreenshotKey,
   uploadUrlsBodySchema,
@@ -202,5 +206,68 @@ describe("finalStatus", () => {
     assert.equal(finalStatus("infeasible"), "COMPLETED");
     assert.equal(finalStatus("needs_help"), "COMPLETED");
     assert.equal(finalStatus("error"), "FAILED");
+  });
+});
+
+describe("progress", () => {
+  const step = (n: number) => ({
+    step: n,
+    reason: "open the menu",
+    action: { type: "click", target: { index: 3 } },
+    latencyMs: 812,
+    capturedAt: "2026-12-15T12:00:01.000Z",
+  });
+
+  it("keeps progress.json beside the run's other objects", () => {
+    assert.equal(progressKey(RUN), `agent-runs/${RUN}/progress.json`);
+  });
+
+  it("accepts the step records a running run has so far", () => {
+    const body = { leaseId: LEASE, steps: [step(0), step(1)] };
+    assert.equal(progressBodySchema.safeParse(body).success, true);
+    assert.equal(
+      progressBodySchema.safeParse({ leaseId: LEASE, steps: [] }).success,
+      true,
+    );
+  });
+
+  it("refuses screenshot keys, unknown fields, bad leases and oversize text", () => {
+    const refused = [
+      { leaseId: LEASE, steps: [{ ...step(0), screenshotKey: "x" }] },
+      { leaseId: LEASE, steps: [{ ...step(0), extra: true }] },
+      { leaseId: LEASE, steps: [step(0)], extra: true },
+      { leaseId: "not-a-uuid", steps: [step(0)] },
+      { leaseId: LEASE, steps: [{ ...step(0), action: {} }] },
+      { leaseId: LEASE, steps: [{ ...step(0), step: -1 }] },
+      {
+        leaseId: LEASE,
+        steps: [{ ...step(0), reason: "x".repeat(MAX_STEP_TEXT + 1) }],
+      },
+      {
+        leaseId: LEASE,
+        steps: Array.from({ length: MAX_STEPS + 1 }, (_, i) => step(i)),
+      },
+    ];
+    for (const body of refused) {
+      assert.equal(
+        progressBodySchema.safeParse(body).success,
+        false,
+        JSON.stringify(body).slice(0, 120),
+      );
+    }
+  });
+
+  it("shows only the current attempt's steps, in step order", () => {
+    const stored = { leaseId: LEASE, steps: [step(1), step(0)] };
+    assert.deepEqual(
+      liveSteps(stored, LEASE).map((s) => s.step),
+      [0, 1],
+    );
+    // Written by an attempt that has since been replaced.
+    assert.deepEqual(liveSteps(stored, "another-lease"), []);
+    // No lease (the run is not running) or nothing usable stored.
+    assert.deepEqual(liveSteps(stored, null), []);
+    assert.deepEqual(liveSteps(null, LEASE), []);
+    assert.deepEqual(liveSteps({ leaseId: LEASE, steps: "x" }, LEASE), []);
   });
 });
