@@ -47,6 +47,35 @@ local backup copy. The worker never deletes it.
 | `DCC_WDA_PROFILE` | no | WDA's `embedded.mobileprovision`, read for its expiry date. Default: the newest WDA device build in this account's Xcode DerivedData. Another account's build needs this set to a copy the worker can read. |
 | `DCC_WDA_LOG` | no | The file the output of `dcc wda` goes to. When set, a run that finds WDA down says why (an untrusted certificate, an expired signature, Developer Mode off, a locked phone). |
 
+## Install on the lab Mac
+
+The worker runs as its own standard (non-admin) account, `agentruns`, as a
+LaunchDaemon: it starts at boot with nobody logged in, and is restarted if it
+stops. Setting it up, and starting or stopping it, needs the admin account.
+The files are in `deploy/`:
+
+| File | Installed as | What it is |
+|---|---|---|
+| `start.sh` | stays in place | Loads the settings file, refusing one another account could read, then runs the worker. |
+| `agent-runs-worker.plist` | `/Library/LaunchDaemons/local.agent-runs-worker.plist` | The LaunchDaemon. No secrets: every account can read it. |
+| `env.example` | `~agentruns/.config/agent-runs-worker/env` (mode 600) | The settings, including the token. |
+| `newsyslog.conf` | `/etc/newsyslog.d/agent-runs-worker.conf` | Weekly log rotation (Sundays 04:00). It restarts the worker, which releases any run in progress. |
+
+Layout in the `agentruns` home folder: the worker in `app/dcc-worker`, a copy
+of dcc in `dcc`, Node 22 in `node22`, traces in `traces`, the log in
+`logs/worker.log`. Playwright's Chromium is installed per account, so the
+`agentruns` account needs its own (`npx playwright install chromium` in `dcc`).
+
+```sh
+sudo launchctl bootstrap system /Library/LaunchDaemons/local.agent-runs-worker.plist  # start
+sudo launchctl bootout system/local.agent-runs-worker                                 # stop
+sudo launchctl kickstart -k system/local.agent-runs-worker                            # restart
+sudo launchctl print system/local.agent-runs-worker | head -20                        # status
+```
+
+iOS is off in this setup: the phone's lock file has to be one every user of
+the phone shares before the worker can take iOS runs.
+
 ## Run and test
 
 ```sh

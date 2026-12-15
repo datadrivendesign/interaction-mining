@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The dcc-worker as a LaunchDaemon: starts at boot with nobody logged in,
+  runs as the standard account `agentruns`, and is restarted if it stops.
+  Install as /Library/LaunchDaemons/local.agent-runs-worker.plist (root:wheel,
+  644). No secrets here: this file is readable by every account. The token
+  lives in the settings file start.sh loads.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>local.agent-runs-worker</string>
+  <key>UserName</key>
+  <string>agentruns</string>
+  <key>GroupName</key>
+  <string>staff</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/agentruns/app/dcc-worker/deploy/start.sh</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/agentruns/app/dcc-worker</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key>
+    <string>/Users/agentruns</string>
+    <key>PATH</key>
+    <string>/Users/agentruns/node22/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <!-- At most one restart every 30 s if it keeps failing to start. -->
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+  <!-- On stop, time to stop dcc and release the run before SIGKILL. -->
+  <key>ExitTimeOut</key>
+  <integer>60</integer>
+  <key>StandardOutPath</key>
+  <string>/Users/agentruns/logs/worker.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/agentruns/logs/worker.log</string>
+</dict>
+</plist>
