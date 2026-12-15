@@ -88,7 +88,8 @@ model App {
   Capture          Capture[]
   Trace            Trace[]
   CandidateTaskApp CandidateTaskApp?
-  CrawlRequest     CrawlRequest[]
+  // Back-relation only: the foreign key lives on AgentRun.
+  agentRuns        AgentRun[]
 
   @@unique([packageName, os])
   // index on os to make faster lookups in explore page
@@ -210,8 +211,6 @@ model Capture {
   // Back-relation only. The foreign key lives on CaptureReview, so this adds no
   // stored field to existing capture documents.
   reviews            CaptureReview[]
-  // Back-relation only: the foreign key lives on CrawlRequest.
-  CrawlRequest       CrawlRequest[]
 
   // add indexes for faster lookup for admin review search/filter
   @@index([status, userId])
@@ -219,38 +218,54 @@ model Capture {
   @@map("captures")
 }
 
-enum CrawlTargetType {
+/// What an agent run targets: a Play Store app (Android, not run yet) or a
+/// URL-type input (a website, or an iOS bundle id / App Store link).
+enum AgentRunTargetType {
   PLAY_STORE_APP
   URL
 }
 
-enum CrawlRequestStatus {
+/// QUEUED -> RUNNING (a worker holds the lease) -> COMPLETED or FAILED. A
+/// RUNNING run whose lease expired goes back to a worker on the next claim.
+enum AgentRunStatus {
   QUEUED
-  DISPATCHED
-  FAILED
+  RUNNING
   COMPLETED
+  FAILED
 }
 
-model CrawlRequest {
-  id          String             @id @default(auto()) @map("_id") @db.ObjectId
-  userId      String             @map("user") @db.ObjectId
-  user        User               @relation(fields: [userId], references: [id])
-  targetType  CrawlTargetType
-  targetInput String
-  appId       String?            @map("app") @db.ObjectId
-  app         App?               @relation(fields: [appId], references: [id])
-  description String
-  status      CrawlRequestStatus @default(QUEUED)
-  dccJobId    String?
-  captureId   String?            @map("capture") @db.ObjectId
-  capture     Capture?           @relation(fields: [captureId], references: [id])
-  error       String?
-  traceDir    String?
-  createdAt   DateTime           @default(now())
-  updatedAt   DateTime           @updatedAt
+/// An AI agent (dcc, on the lab Mac) carrying out one task on an app or site.
+/// Lab-only: see isLabMember. The trace lives in S3 under agent-runs/<id>/;
+/// the worker keeps its own copy at workerTraceDir on that machine.
+model AgentRun {
+  id             String             @id @default(auto()) @map("_id") @db.ObjectId
+  userId         String             @map("user") @db.ObjectId
+  user           User               @relation(fields: [userId], references: [id])
+  targetType     AgentRunTargetType @map("target_type")
+  targetInput    String             @map("target_input")
+  appId          String?            @map("app") @db.ObjectId
+  app            App?               @relation(fields: [appId], references: [id])
+  description    String
+  status         AgentRunStatus     @default(QUEUED)
+  /// Set on each claim; heartbeat/release/complete must present it, so a
+  /// worker that lost the run cannot write to it.
+  leaseId        String?            @map("lease_id")
+  leaseExpiresAt DateTime?          @map("lease_expires_at")
+  /// Claims so far; a run whose worker stopped twice is failed, not retried.
+  attempts       Int                @default(0)
+  /// dcc's verdict: success, infeasible, needs_help, budget_exhausted, error.
+  outcome        String?
+  error          String?
+  /// Where the worker's backup copy sits on the lab Mac. A label only.
+  workerTraceDir String?            @map("worker_trace_dir")
+  startedAt      DateTime?          @map("started_at")
+  finishedAt     DateTime?          @map("finished_at")
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
 
-  @@index([userId, status])
-  @@map("crawl_requests")
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@map("agent_runs")
 }
 
 /// One row per verdict submitted from the evaluate step. Append-only: a capture
@@ -317,7 +332,7 @@ model User {
   traceIds               String[]        @default([]) @map("traces") @db.ObjectId
   traces                 Trace[]
   captureReviews         CaptureReview[]
-  crawlRequests          CrawlRequest[]
+  agentRuns              AgentRun[]
   // Optional for WebAuthn support
   Authenticator          Authenticator[]
 

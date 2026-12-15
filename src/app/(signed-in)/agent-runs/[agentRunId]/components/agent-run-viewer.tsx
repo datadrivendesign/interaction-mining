@@ -24,15 +24,14 @@ import {
   AlertTriangle,
   Brain,
   ImageIcon,
-  FolderSync,
   Gauge,
 } from "lucide-react";
 import type {
-  CrawlRequest,
-  CrawlTraceData,
-  CrawlStep,
-  CrawlStepAction,
-} from "@/lib/actions/crawl-request";
+  AgentRun,
+  AgentRunTraceData,
+  AgentRunStep,
+  AgentRunStepAction,
+} from "@/lib/actions/agent-run";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -44,15 +43,15 @@ import {
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
-import { describeUrlTarget, isWebsiteUrl } from "@/lib/crawl-target";
+import { describeUrlTarget, isWebsiteUrl } from "@/lib/agent-run-target";
 import { UsabilityPanel } from "./usability-panel";
 
-interface CrawlTraceViewerProps {
-  crawlRequest: CrawlRequest;
-  trace: CrawlTraceData | null;
+interface AgentRunViewerProps {
+  agentRun: AgentRun;
+  trace: AgentRunTraceData | null;
 }
 
-function getActionConfig(action?: CrawlStepAction) {
+function getActionConfig(action?: AgentRunStepAction) {
   const type = (action?.type || "").toLowerCase();
   switch (type) {
     case "type":
@@ -97,7 +96,7 @@ function getActionConfig(action?: CrawlStepAction) {
 }
 
 function formatDuration(
-  steps: CrawlStep[],
+  steps: AgentRunStep[],
   createdAt?: string | Date,
   updatedAt?: string | Date,
 ): string {
@@ -125,10 +124,7 @@ function formatDuration(
   return "—";
 }
 
-export function CrawlTraceViewer({
-  crawlRequest,
-  trace,
-}: CrawlTraceViewerProps) {
+export function AgentRunViewer({ agentRun, trace }: AgentRunViewerProps) {
   const router = useRouter();
   const [activeStepIndex, setActiveStepIndex] = useState(0);
   const [isFullscreenOpen, setIsFullscreenOpen] = useState(false);
@@ -137,19 +133,19 @@ export function CrawlTraceViewer({
 
   const steps = trace?.steps || [];
   const hasSteps = steps.length > 0;
-  const activeStep: CrawlStep | undefined = steps[activeStepIndex];
+  const activeStep: AgentRunStep | undefined = steps[activeStepIndex];
   const usability = trace?.usability ?? null;
   // URL-type rows hold both websites and iOS apps (a bundle id or an App
   // Store link); only a real link gets an anchor.
   const urlTarget =
-    crawlRequest.targetType === "URL"
-      ? describeUrlTarget(crawlRequest.targetInput)
+    agentRun.targetType === "URL"
+      ? describeUrlTarget(agentRun.targetInput)
       : null;
   const targetKindLabel = urlTarget ? urlTarget.label : "Android app";
   const targetHref = urlTarget
     ? urlTarget.href
-    : isWebsiteUrl(crawlRequest.targetInput)
-      ? crawlRequest.targetInput
+    : isWebsiteUrl(agentRun.targetInput)
+      ? agentRun.targetInput
       : null;
 
   // Highest issue severity the judge attached to each step (by step index),
@@ -200,8 +196,8 @@ export function CrawlTraceViewer({
 
   const durationStr = formatDuration(
     steps,
-    crawlRequest.createdAt,
-    crawlRequest.updatedAt,
+    agentRun.createdAt,
+    agentRun.updatedAt,
   );
   const activeActionConfig = activeStep
     ? getActionConfig(activeStep.action)
@@ -210,7 +206,7 @@ export function CrawlTraceViewer({
 
   // Render status badge
   const renderStatusBadge = () => {
-    switch (crawlRequest.status) {
+    switch (agentRun.status) {
       case "COMPLETED":
         return (
           <Badge
@@ -231,7 +227,7 @@ export function CrawlTraceViewer({
             Failed
           </Badge>
         );
-      case "DISPATCHED":
+      case "RUNNING":
         return (
           <Badge
             variant="outline"
@@ -290,18 +286,6 @@ export function CrawlTraceViewer({
               />
               Refresh
             </Button>
-            {crawlRequest.captureId && (
-              <Link href={`/capture/${crawlRequest.captureId}/edit`}>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  className="h-8 gap-1.5 text-xs"
-                >
-                  <FolderSync className="size-3.5" />
-                  View Ingested Capture
-                </Button>
-              </Link>
-            )}
           </div>
         </div>
 
@@ -334,7 +318,7 @@ export function CrawlTraceViewer({
                   )}
                 </div>
                 <h1 className="mt-1 truncate text-lg font-bold tracking-tight sm:text-xl">
-                  {crawlRequest.description}
+                  {agentRun.description}
                 </h1>
                 <div className="flex items-center gap-1.5 text-xs text-muted-foreground sm:text-sm">
                   <span>Target:</span>
@@ -345,12 +329,12 @@ export function CrawlTraceViewer({
                       rel="noreferrer"
                       className="text-primary inline-flex items-center gap-1 font-mono break-all hover:underline"
                     >
-                      {crawlRequest.targetInput}
+                      {agentRun.targetInput}
                       <ExternalLink className="size-3 shrink-0" />
                     </a>
                   ) : (
                     <span className="font-mono break-all text-foreground">
-                      {crawlRequest.targetInput}
+                      {agentRun.targetInput}
                     </span>
                   )}
                 </div>
@@ -393,7 +377,7 @@ export function CrawlTraceViewer({
         /* Empty / Error State */
         <Card className="border-neutral-200 p-8 text-center sm:p-12 dark:border-neutral-800">
           <div className="mx-auto flex max-w-md flex-col items-center gap-4">
-            {crawlRequest.status === "FAILED" || trace?.error ? (
+            {agentRun.status === "FAILED" || trace?.error ? (
               <>
                 <div className="rounded-full border border-rose-500/20 bg-rose-500/10 p-3 text-rose-500">
                   <AlertTriangle className="size-8" />
@@ -405,9 +389,9 @@ export function CrawlTraceViewer({
                     interaction steps.
                   </p>
                 </div>
-                {(trace?.error || crawlRequest.error) && (
+                {(trace?.error || agentRun.error) && (
                   <div className="w-full rounded-md border border-rose-200 bg-rose-50 p-3 text-left font-mono text-xs break-words whitespace-pre-wrap text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
-                    {trace?.error || crawlRequest.error}
+                    {trace?.error || agentRun.error}
                   </div>
                 )}
                 <div className="bg-muted/40 w-full space-y-1.5 rounded-md border p-3.5 text-left text-xs text-muted-foreground">
@@ -465,13 +449,13 @@ export function CrawlTraceViewer({
                 </div>
                 <div className="flex flex-col gap-1">
                   <h2 className="text-lg font-semibold">
-                    {crawlRequest.status === "DISPATCHED"
+                    {agentRun.status === "RUNNING"
                       ? "Agent Run In Progress"
                       : "Agent Run Queued"}
                   </h2>
                   <p className="text-sm text-muted-foreground">
-                    {crawlRequest.status === "QUEUED" &&
-                    crawlRequest.targetType !== "URL"
+                    {agentRun.status === "QUEUED" &&
+                    agentRun.targetType !== "URL"
                       ? "Android app targets are not run automatically yet: only websites and iOS apps are handed to the DCC worker. This run stays queued until an Android device worker picks it up."
                       : "The agent is working on this task. Screenshots, step-by-step reasoning and the usability assessment will appear here as soon as they are available."}
                   </p>

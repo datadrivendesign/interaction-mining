@@ -1,17 +1,16 @@
-// lib/crawl-target.ts
+// lib/agent-run-target.ts
 //
 // What an agent run's target is, read off the raw input. Mirrors
 // scripts/dcc-worker/target.mjs: the database stores every non-Play-Store
 // request as a URL-type row, so this is how the form, the create action and
 // the viewer tell a website from an iOS app without a schema change.
 
-export const CrawlTargetKind = {
+export const TargetKind = {
   WEBSITE: "website",
   ANDROID: "android",
   IOS: "ios",
 } as const;
-export type CrawlTargetKind =
-  (typeof CrawlTargetKind)[keyof typeof CrawlTargetKind];
+export type TargetKind = (typeof TargetKind)[keyof typeof TargetKind];
 
 // iOS bundle ids are reverse-DNS names: letters, digits and hyphens per
 // label, at least two labels (e.g. com.spotify.client).
@@ -55,7 +54,7 @@ export function isIosTarget(input: string): boolean {
 }
 
 /**
- * How a URL-type crawl request reads to a person: its kind and, when the
+ * How a URL-type agent run reads to a person: its kind and, when the
  * input is itself a link, an href to open.
  */
 export function describeUrlTarget(targetInput: string): {

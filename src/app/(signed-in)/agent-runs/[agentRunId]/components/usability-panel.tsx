@@ -15,18 +15,18 @@ import {
 } from "lucide-react";
 
 import type {
-  CrawlStep,
-  CrawlUsability,
-  CrawlUsabilityIssue,
-} from "@/lib/actions/crawl-request";
+  AgentRunStep,
+  AgentRunUsability,
+  AgentRunUsabilityIssue,
+} from "@/lib/actions/agent-run";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 interface UsabilityPanelProps {
-  usability: CrawlUsability;
-  steps: CrawlStep[];
+  usability: AgentRunUsability;
+  steps: AgentRunStep[];
   onSelectStep: (index: number) => void;
 }
 
@@ -57,7 +57,7 @@ const SEVERITY: Record<number, { label: string; className: string }> = {
   },
 };
 
-function severityOf(issue: CrawlUsabilityIssue) {
+function severityOf(issue: AgentRunUsabilityIssue) {
   const s = typeof issue.severity === "number" ? issue.severity : 2;
   return SEVERITY[Math.min(4, Math.max(0, Math.round(s)))];
 }
@@ -170,7 +170,7 @@ function StepChip({
   onSelectStep,
 }: {
   stepNumber: number | null | undefined;
-  steps: CrawlStep[];
+  steps: AgentRunStep[];
   onSelectStep: (index: number) => void;
 }) {
   if (stepNumber == null) return null;

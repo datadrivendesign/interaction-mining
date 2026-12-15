@@ -1,8 +1,8 @@
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { getCrawlTrace } from "@/lib/actions/crawl-request";
+import { getAgentRunTrace } from "@/lib/actions/agent-run";
 import { NotAuthorized } from "@/components/authorized";
-import { CrawlTraceViewer } from "./components/crawl-trace-viewer";
+import { AgentRunViewer } from "./components/agent-run-viewer";
 
 export default async function Page({
   params,
@@ -16,7 +16,7 @@ export default async function Page({
     redirect(`/sign-in?callbackUrl=/agent-runs/${agentRunId}`);
   }
 
-  const result = await getCrawlTrace(agentRunId);
+  const result = await getAgentRunTrace(agentRunId);
 
   if (!result.ok || !result.data) {
     if (result.message === "Unauthorized.") {
@@ -25,7 +25,7 @@ export default async function Page({
     notFound();
   }
 
-  const { crawlRequest, trace } = result.data;
+  const { agentRun, trace } = result.data;
 
-  return <CrawlTraceViewer crawlRequest={crawlRequest} trace={trace} />;
+  return <AgentRunViewer agentRun={agentRun} trace={trace} />;
 }

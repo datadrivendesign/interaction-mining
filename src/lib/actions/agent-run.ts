@@ -6,7 +6,7 @@ import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { Platform } from "@/lib/utils";
-import { CrawlTargetKind, isIosTarget, isWebsiteUrl } from "@/lib/crawl-target";
+import { TargetKind, isIosTarget, isWebsiteUrl } from "@/lib/agent-run-target";
 import { s3 } from "@/lib/aws";
 import { ActionPayload } from "./types";
 import { requireAuth } from "../auth/auth";
@@ -14,11 +14,11 @@ import { isAdmin, isLabMember, roleDenied } from "@/lib/auth/roles";
 import { checkIfAppExists, saveApp } from "./app";
 import { getAndroidApp } from "./store-scraper";
 
-export type CrawlRequest = Prisma.CrawlRequestGetPayload<{
-  include: { app: true; capture: true };
+export type AgentRun = Prisma.AgentRunGetPayload<{
+  include: { app: true };
 }>;
 
-export interface CrawlStepAction {
+export interface AgentRunStepAction {
   type: string;
   text?: string;
   target?: {
@@ -36,18 +36,18 @@ export interface CrawlStepAction {
   [key: string]: unknown;
 }
 
-export interface CrawlStep {
+export interface AgentRunStep {
   step: number;
   reason?: string;
   reflection?: string;
-  action: CrawlStepAction;
+  action: AgentRunStepAction;
   latencyMs?: number;
   capturedAt?: string;
   screenshotUrl?: string | null;
 }
 
 /** One design problem the usability judge reported, tagged with a Nielsen heuristic. */
-export interface CrawlUsabilityIssue {
+export interface AgentRunUsabilityIssue {
   step?: number | null;
   heuristic?: string;
   heuristicLabel?: string;
@@ -57,14 +57,14 @@ export interface CrawlUsabilityIssue {
   fix?: string;
 }
 
-export interface CrawlUsabilityObstacle {
+export interface AgentRunUsabilityObstacle {
   step?: number | null;
   kind?: string;
   description?: string;
 }
 
 /** The vision model's reading of the run (null when the judge did not run). */
-export interface CrawlUsabilityJudge {
+export interface AgentRunUsabilityJudge {
   taskCompleted?: "yes" | "partial" | "no" | null;
   completionRationale?: string;
   /** Single Ease Question, 1 (very difficult) … 7 (very easy). */
@@ -72,14 +72,14 @@ export interface CrawlUsabilityJudge {
   easeRationale?: string;
   minimumScreens?: number | null;
   minimumSteps?: number | null;
-  obstacles?: CrawlUsabilityObstacle[];
-  issues?: CrawlUsabilityIssue[];
+  obstacles?: AgentRunUsabilityObstacle[];
+  issues?: AgentRunUsabilityIssue[];
   strengths?: string[];
   summary?: string;
 }
 
 /** Deterministic numbers read off the trace by dcc-worker. */
-export interface CrawlUsabilityMetrics {
+export interface AgentRunUsabilityMetrics {
   outcome: string;
   completed: boolean;
   claimedStatus?: string | null;
@@ -113,22 +113,22 @@ export interface CrawlUsabilityMetrics {
   lostness?: number | null;
 }
 
-export interface CrawlUsability {
+export interface AgentRunUsability {
   version: number;
   assessedAt?: string;
   model?: string | null;
-  metrics: CrawlUsabilityMetrics;
-  judge: CrawlUsabilityJudge | null;
+  metrics: AgentRunUsabilityMetrics;
+  judge: AgentRunUsabilityJudge | null;
   error?: string;
 }
 
-export interface CrawlTraceData {
+export interface AgentRunTraceData {
   status: string;
-  steps: CrawlStep[];
+  steps: AgentRunStep[];
   findings?: string[];
   apps?: Array<{ locator: string }>;
   error?: string | null;
-  usability?: CrawlUsability | null;
+  usability?: AgentRunUsability | null;
 }
 
 /**
@@ -136,9 +136,9 @@ export interface CrawlTraceData {
  * viewer depends on; anything else (older traces, partial writes) reads as
  * "no assessment".
  */
-function coerceUsability(value: unknown): CrawlUsability | null {
+function coerceUsability(value: unknown): AgentRunUsability | null {
   if (!value || typeof value !== "object") return null;
-  const candidate = value as Partial<CrawlUsability>;
+  const candidate = value as Partial<AgentRunUsability>;
   if (!candidate.metrics || typeof candidate.metrics !== "object") return null;
   return {
     version: typeof candidate.version === "number" ? candidate.version : 1,
@@ -156,22 +156,18 @@ function coerceUsability(value: unknown): CrawlUsability | null {
   };
 }
 
-export interface CrawlTraceResult {
-  crawlRequest: CrawlRequest;
-  trace: CrawlTraceData | null;
+export interface AgentRunTraceResult {
+  agentRun: AgentRun;
+  trace: AgentRunTraceData | null;
 }
 
-const CreateCrawlRequestInputSchema = z.object({
+const CreateAgentRunInputSchema = z.object({
   targetInput: z.string().trim().min(1).max(2048),
   description: z.string().trim().min(1).max(200),
   // How to read targetInput. Omitted keeps the original behaviour: a Play
   // Store link or package name becomes an Android app, anything else a URL.
   targetKind: z
-    .enum([
-      CrawlTargetKind.WEBSITE,
-      CrawlTargetKind.ANDROID,
-      CrawlTargetKind.IOS,
-    ])
+    .enum([TargetKind.WEBSITE, TargetKind.ANDROID, TargetKind.IOS])
     .optional(),
 });
 
@@ -196,7 +192,8 @@ function parsePlayStorePackageName(input: string): string | null {
 }
 
 /**
- * Creates a new crawl request for dcc to pick up. An Android target resolves
+ * Queues a new agent run; the dcc-worker on the lab Mac claims it through the
+ * worker API. An Android target resolves
  * to a Play Store App row; a website or an iOS app (bundle id or App Store
  * link) is stored as a URL-type row and run by the worker, which tells the
  * two apart from the input itself.
@@ -205,18 +202,18 @@ function parsePlayStorePackageName(input: string): string | null {
  * @param description Task description for dcc to perform.
  * @param targetKind How to read targetInput; omitted = auto-detect (Play
  *   Store app, else URL).
- * @returns ActionPayload of the created crawl request.
+ * @returns ActionPayload of the created agent run.
  */
-export async function createCrawlRequest({
+export async function createAgentRun({
   targetInput,
   description,
   targetKind,
 }: {
   targetInput: string;
   description: string;
-  targetKind?: CrawlTargetKind;
-}): Promise<ActionPayload<{ crawlRequestId: string }>> {
-  const parsedInput = CreateCrawlRequestInputSchema.safeParse({
+  targetKind?: TargetKind;
+}): Promise<ActionPayload<{ agentRunId: string }>> {
+  const parsedInput = CreateAgentRunInputSchema.safeParse({
     targetInput,
     description,
     targetKind,
@@ -252,7 +249,7 @@ export async function createCrawlRequest({
         data: null,
       };
     }
-    if (kind === CrawlTargetKind.IOS && !isIosTarget(input.targetInput)) {
+    if (kind === TargetKind.IOS && !isIosTarget(input.targetInput)) {
       return {
         ok: false,
         message:
@@ -260,7 +257,7 @@ export async function createCrawlRequest({
         data: null,
       };
     }
-    if (kind === CrawlTargetKind.WEBSITE && !isWebsiteUrl(input.targetInput)) {
+    if (kind === TargetKind.WEBSITE && !isWebsiteUrl(input.targetInput)) {
       return {
         ok: false,
         message: "Enter a full website URL, starting with http:// or https://.",
@@ -272,7 +269,7 @@ export async function createCrawlRequest({
     // Store: an iOS bundle id has the same reverse-DNS shape as a package
     // name and must not be mistaken for one.
     const packageName =
-      kind === undefined || kind === CrawlTargetKind.ANDROID
+      kind === undefined || kind === TargetKind.ANDROID
         ? parsePlayStorePackageName(input.targetInput)
         : null;
 
@@ -292,7 +289,7 @@ export async function createCrawlRequest({
       }
     }
 
-    if (kind === CrawlTargetKind.ANDROID && !appId) {
+    if (kind === TargetKind.ANDROID && !appId) {
       return {
         ok: false,
         message:
@@ -301,7 +298,7 @@ export async function createCrawlRequest({
       };
     }
 
-    const crawlRequest = await prisma.crawlRequest.create({
+    const agentRun = await prisma.agentRun.create({
       data: {
         user: { connect: { id: session.user.id } },
         targetType: appId ? "PLAY_STORE_APP" : "URL",
@@ -311,15 +308,13 @@ export async function createCrawlRequest({
       },
     });
 
-    await dispatchCrawlRequestToDCC(crawlRequest.id);
-
     return {
       ok: true,
       message: "Agent run created.",
-      data: { crawlRequestId: crawlRequest.id },
+      data: { agentRunId: agentRun.id },
     };
   } catch (error) {
-    console.error("Error creating crawl request:", error);
+    console.error("Error creating agent run:", error);
     return {
       ok: false,
       message: "Failed to create agent run.",
@@ -329,92 +324,13 @@ export async function createCrawlRequest({
 }
 
 /**
- * Hands a queued crawl request off to dcc. This is the integration seam with
- * dcc's own server — the payload shape and auth scheme here are provisional
- * until dcc's real API contract is finalized.
- * @param crawlRequestId Id of the crawl request to dispatch.
+ * Fetches a user's agent runs, most recent first.
+ * @param userId Id of the user to fetch agent runs for.
+ * @returns ActionPayload of list of agent runs.
  */
-export async function dispatchCrawlRequestToDCC(
-  crawlRequestId: string,
-): Promise<void> {
-  const dispatchUrl = process.env.DCC_DISPATCH_URL;
-  if (!dispatchUrl) {
-    console.info(
-      `dcc dispatch not configured (DCC_DISPATCH_URL unset); leaving crawl request ${crawlRequestId} queued.`,
-    );
-    return;
-  }
-
-  const crawlRequest = await prisma.crawlRequest.findUnique({
-    where: { id: crawlRequestId },
-    include: { app: true },
-  });
-  if (!crawlRequest) {
-    return;
-  }
-
-  if (crawlRequest.targetType !== "URL") {
-    console.info(
-      `dcc dispatch skipped for crawl request ${crawlRequestId}: targetType ${crawlRequest.targetType} is not yet supported (URL only in v1); leaving queued.`,
-    );
-    return;
-  }
-
-  try {
-    const response = await fetch(dispatchUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${process.env.DCC_AUTH_TOKEN}`,
-      },
-      body: JSON.stringify({
-        crawlRequestId: crawlRequest.id,
-        targetType: crawlRequest.targetType,
-        targetInput: crawlRequest.targetInput,
-        description: crawlRequest.description,
-        ...(crawlRequest.app
-          ? { appId: crawlRequest.appId, os: crawlRequest.app.os }
-          : {}),
-        // Where this app instance wants the result posted, when configured;
-        // otherwise the worker uses its own default. Lets a shared instance
-        // and a developer's laptop share one worker.
-        ...(process.env.DCC_CALLBACK_BASE_URL
-          ? {
-              callbackUrl: `${process.env.DCC_CALLBACK_BASE_URL.replace(/\/$/, "")}/api/crawl-requests/${crawlRequest.id}/complete`,
-            }
-          : {}),
-      }),
-      signal: AbortSignal.timeout(10_000),
-    });
-
-    if (!response.ok) {
-      throw new Error(`dcc dispatch responded with ${response.status}`);
-    }
-
-    await prisma.crawlRequest.update({
-      where: { id: crawlRequestId },
-      data: { status: "DISPATCHED" },
-    });
-  } catch (error) {
-    console.error(`Failed to dispatch crawl request ${crawlRequestId}:`, error);
-    await prisma.crawlRequest.update({
-      where: { id: crawlRequestId },
-      data: {
-        status: "FAILED",
-        error: error instanceof Error ? error.message : String(error),
-      },
-    });
-  }
-}
-
-/**
- * Fetches a user's crawl requests, most recent first.
- * @param userId Id of the user to fetch crawl requests for.
- * @returns ActionPayload of list of crawl requests.
- */
-export async function getCrawlRequestsForUser(
+export async function getAgentRunsForUser(
   userId: string,
-): Promise<ActionPayload<CrawlRequest[]>> {
+): Promise<ActionPayload<AgentRun[]>> {
   const session = await requireAuth();
   if (!session || !session.user || !session.user.id) {
     return { ok: false, message: "User not authenticated.", data: null };
@@ -427,18 +343,18 @@ export async function getCrawlRequestsForUser(
   }
 
   try {
-    const crawlRequests = await prisma.crawlRequest.findMany({
+    const agentRuns = await prisma.agentRun.findMany({
       where: { userId },
-      include: { app: true, capture: true },
+      include: { app: true },
       orderBy: { id: "desc" },
     });
     return {
       ok: true,
       message: "Agent runs found.",
-      data: crawlRequests,
+      data: agentRuns,
     };
   } catch (error) {
-    console.error("Error fetching crawl requests:", error);
+    console.error("Error fetching agent runs:", error);
     return {
       ok: false,
       message: "Failed to fetch agent runs.",
@@ -448,39 +364,41 @@ export async function getCrawlRequestsForUser(
 }
 
 /**
- * Attempts to load crawl trace data from S3/MinIO.
+ * Attempts to load agent run trace data from S3/MinIO.
  */
 async function loadTraceFromS3(
-  crawlRequestId: string,
-): Promise<CrawlTraceData | null> {
+  agentRunId: string,
+): Promise<AgentRunTraceData | null> {
   const bucket = process.env._AWS_UPLOAD_BUCKET;
   if (!bucket) return null;
 
   try {
     const command = new GetObjectCommand({
       Bucket: bucket,
-      Key: `traces/crawls/${crawlRequestId}/result.json`,
+      Key: `traces/crawls/${agentRunId}/result.json`,
     });
     const response = await s3.send(command);
     const text = await response.Body?.transformToString();
     if (!text) return null;
 
     const data = JSON.parse(text);
-    const steps: CrawlStep[] = (data.steps || []).map((step: CrawlStep) => {
-      let screenshotUrl = step.screenshotUrl || null;
-      if (!screenshotUrl) {
-        const stepKey = `traces/crawls/${crawlRequestId}/steps/${step.step}.png`;
-        if (process.env.USE_MINIO_STORE === "true") {
-          screenshotUrl = `${process.env.MINIO_ENDPOINT}/${bucket}/${stepKey}`;
-        } else if (process.env.NEXT_PUBLIC_AWS_CLOUDFRONT_URL) {
-          screenshotUrl = `${process.env.NEXT_PUBLIC_AWS_CLOUDFRONT_URL}/${stepKey}`;
+    const steps: AgentRunStep[] = (data.steps || []).map(
+      (step: AgentRunStep) => {
+        let screenshotUrl = step.screenshotUrl || null;
+        if (!screenshotUrl) {
+          const stepKey = `traces/crawls/${agentRunId}/steps/${step.step}.png`;
+          if (process.env.USE_MINIO_STORE === "true") {
+            screenshotUrl = `${process.env.MINIO_ENDPOINT}/${bucket}/${stepKey}`;
+          } else if (process.env.NEXT_PUBLIC_AWS_CLOUDFRONT_URL) {
+            screenshotUrl = `${process.env.NEXT_PUBLIC_AWS_CLOUDFRONT_URL}/${stepKey}`;
+          }
         }
-      }
-      return {
-        ...step,
-        screenshotUrl,
-      };
-    });
+        return {
+          ...step,
+          screenshotUrl,
+        };
+      },
+    );
 
     return {
       status: data.status || "unknown",
@@ -496,13 +414,13 @@ async function loadTraceFromS3(
 }
 
 /**
- * Fetches a crawl request and its associated trace run details.
- * @param crawlRequestId Id of the crawl request to inspect.
+ * Fetches a agent run and its associated trace run details.
+ * @param agentRunId Id of the agent run to inspect.
  */
-export async function getCrawlTrace(
-  crawlRequestId: string,
-): Promise<ActionPayload<CrawlTraceResult>> {
-  if (!isValidObjectId(crawlRequestId)) {
+export async function getAgentRunTrace(
+  agentRunId: string,
+): Promise<ActionPayload<AgentRunTraceResult>> {
+  if (!isValidObjectId(agentRunId)) {
     return { ok: false, message: "Invalid agent run ID.", data: null };
   }
 
@@ -516,29 +434,29 @@ export async function getCrawlTrace(
   }
 
   try {
-    const crawlRequest = await prisma.crawlRequest.findUnique({
-      where: { id: crawlRequestId },
-      include: { app: true, capture: true },
+    const agentRun = await prisma.agentRun.findUnique({
+      where: { id: agentRunId },
+      include: { app: true },
     });
 
-    if (!crawlRequest) {
+    if (!agentRun) {
       return { ok: false, message: "Agent run not found.", data: null };
     }
 
-    if (crawlRequest.userId !== session.user.id && !isAdmin(session)) {
+    if (agentRun.userId !== session.user.id && !isAdmin(session)) {
       return { ok: false, message: "Unauthorized.", data: null };
     }
 
     // Traces live in S3; this app never reads the worker's local copy.
-    let trace = await loadTraceFromS3(crawlRequestId);
+    let trace = await loadTraceFromS3(agentRunId);
 
     // Fallback if no trace file exists yet
     if (!trace) {
       trace = {
-        status: crawlRequest.status.toLowerCase(),
+        status: agentRun.status.toLowerCase(),
         error:
-          crawlRequest.error ??
-          (crawlRequest.status === "FAILED"
+          agentRun.error ??
+          (agentRun.status === "FAILED"
             ? "The run failed before recording steps."
             : null),
         steps: [],
@@ -551,12 +469,12 @@ export async function getCrawlTrace(
       ok: true,
       message: "Agent run trace retrieved.",
       data: {
-        crawlRequest,
+        agentRun,
         trace,
       },
     };
   } catch (error) {
-    console.error("Error fetching crawl trace:", error);
+    console.error("Error fetching agent run trace:", error);
     return {
       ok: false,
       message: "Failed to fetch agent run trace.",

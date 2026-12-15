@@ -1,24 +1,24 @@
 import Link from "next/link";
 import {
   Clock,
-  Send,
+  Loader2,
   AlertCircle,
   CheckCircle,
   ChevronRight,
 } from "lucide-react";
-import type { CrawlRequestStatus } from "@prisma/client";
+import type { AgentRunStatus } from "@prisma/client";
 
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import type { CrawlRequest } from "@/lib/actions";
+import type { AgentRun } from "@/lib/actions";
 
-const crawlStatusConfig: Record<
-  CrawlRequestStatus,
+const statusConfig: Record<
+  AgentRunStatus,
   { label: string; icon: typeof Clock; textColor: string }
 > = {
   QUEUED: { label: "Queued", icon: Clock, textColor: "text-blue-500" },
-  DISPATCHED: { label: "Dispatched", icon: Send, textColor: "text-yellow-500" },
+  RUNNING: { label: "Running", icon: Loader2, textColor: "text-yellow-500" },
   FAILED: { label: "Failed", icon: AlertCircle, textColor: "text-red-500" },
   COMPLETED: {
     label: "Completed",
@@ -27,12 +27,8 @@ const crawlStatusConfig: Record<
   },
 };
 
-export function CrawlRequestList({
-  crawlRequests,
-}: {
-  crawlRequests: CrawlRequest[];
-}) {
-  if (crawlRequests.length === 0) {
+export function AgentRunList({ agentRuns }: { agentRuns: AgentRun[] }) {
+  if (agentRuns.length === 0) {
     return null;
   }
 
@@ -46,15 +42,14 @@ export function CrawlRequestList({
       </CardHeader>
       <CardContent className="px-4 pt-0">
         <div className="flex flex-col gap-2">
-          {crawlRequests.map((crawlRequest) => {
-            const config = crawlStatusConfig[crawlRequest.status];
+          {agentRuns.map((agentRun) => {
+            const config = statusConfig[agentRun.status];
             const Icon = config.icon;
-            const label =
-              crawlRequest.app?.metadata.name ?? crawlRequest.targetInput;
+            const label = agentRun.app?.metadata.name ?? agentRun.targetInput;
             return (
               <Link
-                key={crawlRequest.id}
-                href={`/agent-runs/${crawlRequest.id}`}
+                key={agentRun.id}
+                href={`/agent-runs/${agentRun.id}`}
                 className="group flex cursor-pointer items-center justify-between gap-3 rounded-md border border-neutral-200 px-3 py-2.5 transition-colors hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-900"
               >
                 <div className="min-w-0 flex-1">
@@ -62,7 +57,7 @@ export function CrawlRequestList({
                     {label}
                   </div>
                   <div className="truncate text-xs text-muted-foreground">
-                    {crawlRequest.description}
+                    {agentRun.description}
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">

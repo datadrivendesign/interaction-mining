@@ -18,8 +18,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
-import { createCrawlRequest } from "@/lib/actions";
-import { CrawlTargetKind } from "@/lib/crawl-target";
+import { createAgentRun } from "@/lib/actions";
+import { TargetKind } from "@/lib/agent-run-target";
 
 const DESCRIPTION_MAX_LENGTH = 200;
 
@@ -27,7 +27,7 @@ const DESCRIPTION_MAX_LENGTH = 200;
 // machine; iOS apps run on the lab iPhone (installed first when missing);
 // Android apps are recorded but not run automatically yet.
 const TARGET_KINDS: Array<{
-  kind: CrawlTargetKind;
+  kind: TargetKind;
   title: string;
   icon: typeof Globe;
   label: string;
@@ -35,7 +35,7 @@ const TARGET_KINDS: Array<{
   hint: string;
 }> = [
   {
-    kind: CrawlTargetKind.WEBSITE,
+    kind: TargetKind.WEBSITE,
     title: "Website",
     icon: Globe,
     label: "Website URL",
@@ -43,7 +43,7 @@ const TARGET_KINDS: Array<{
     hint: "Runs in a browser on the lab machine.",
   },
   {
-    kind: CrawlTargetKind.IOS,
+    kind: TargetKind.IOS,
     title: "iOS app",
     icon: Smartphone,
     label: "Bundle id or App Store link",
@@ -52,7 +52,7 @@ const TARGET_KINDS: Array<{
     hint: "Runs on the lab iPhone. If the app is not installed there yet, it is installed from the App Store first (free apps only).",
   },
   {
-    kind: CrawlTargetKind.ANDROID,
+    kind: TargetKind.ANDROID,
     title: "Android app",
     icon: TabletSmartphone,
     label: "Play Store link or package name",
@@ -62,14 +62,12 @@ const TARGET_KINDS: Array<{
   },
 ];
 
-function isTargetKind(value: string): value is CrawlTargetKind {
+function isTargetKind(value: string): value is TargetKind {
   return TARGET_KINDS.some((t) => t.kind === value);
 }
 
 export default function AgentRunsClient() {
-  const [targetKind, setTargetKind] = useState<CrawlTargetKind>(
-    CrawlTargetKind.WEBSITE,
-  );
+  const [targetKind, setTargetKind] = useState<TargetKind>(TargetKind.WEBSITE);
   const [targetInput, setTargetInput] = useState("");
   const [description, setDescription] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -86,7 +84,7 @@ export default function AgentRunsClient() {
 
     setIsSubmitting(true);
     try {
-      const result = await createCrawlRequest({
+      const result = await createAgentRun({
         targetInput,
         description,
         targetKind,

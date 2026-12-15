@@ -10,7 +10,7 @@ import { isLabMember } from "@/lib/auth/roles";
 import {
   getCaptureCounts,
   getCapturesPaginated,
-  getCrawlRequestsForUser,
+  getAgentRunsForUser,
 } from "@/lib/actions";
 import {
   CaptureCardColumns,
@@ -18,7 +18,7 @@ import {
 } from "./components/capture-card-columns";
 import { COLUMN_QUERY_STATUSES } from "./components/config";
 import { ProfileCard } from "./components/profile-card";
-import { CrawlRequestList } from "./components/crawl-request-list";
+import { AgentRunList } from "./components/agent-run-list";
 
 export default async function Page() {
   const session = await auth();
@@ -34,7 +34,7 @@ export default async function Page() {
     createdCapturesPaginatedData,
     processingCapturesPaginatedData,
     reviewingCapturesPaginatedData,
-    crawlRequestsData,
+    agentRunsData,
   ] = await Promise.all([
     getCaptureCounts({ userId: user.id }),
     getCapturesPaginated({
@@ -57,7 +57,7 @@ export default async function Page() {
     }),
     // Agent runs are lab-only: everyone else gets no agent-run card and no query.
     isLabMember(session)
-      ? getCrawlRequestsForUser(user.id)
+      ? getAgentRunsForUser(user.id)
       : Promise.resolve({ ok: true as const, message: "", data: [] }),
   ]);
 
@@ -66,7 +66,7 @@ export default async function Page() {
     !createdCapturesPaginatedData.ok ||
     !processingCapturesPaginatedData.ok ||
     !reviewingCapturesPaginatedData.ok ||
-    !crawlRequestsData.ok
+    !agentRunsData.ok
   ) {
     if (!captureCountsData.ok) {
       console.error(
@@ -92,8 +92,8 @@ export default async function Page() {
         reviewingCapturesPaginatedData.message,
       );
     }
-    if (!crawlRequestsData.ok) {
-      console.error("Failed to fetch agent runs:", crawlRequestsData.message);
+    if (!agentRunsData.ok) {
+      console.error("Failed to fetch agent runs:", agentRunsData.message);
     }
     notFound();
   }
@@ -163,7 +163,7 @@ export default async function Page() {
             </div>
           </div>
 
-          <CrawlRequestList crawlRequests={crawlRequestsData.data} />
+          <AgentRunList agentRuns={agentRunsData.data} />
 
           {totalCaptures > 0 ? (
             <CaptureCardColumns

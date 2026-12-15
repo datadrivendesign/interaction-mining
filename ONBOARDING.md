@@ -31,7 +31,7 @@ Get the ODIM Next.js app running locally to help develop agent runs (an AI agent
    | `AUTH_SECRET` | Generate your own — see [Generating your AUTH_SECRET](#generating-your-auth_secret) below. |
    | `AUTH_URL`, `NEXT_PUBLIC_DEPLOYMENT_URL`, `AUTH_TRUST_HOST`, `_AWS_REGION`, `USE_MINIO_STORE` | For local dev: `http://localhost:3000` for both URLs, `AUTH_TRUST_HOST=true`, any region such as `us-east-1` (the S3 client needs one even without AWS), and `USE_MINIO_STORE=false`. |
    | `NEXT_PUBLIC_AGENT_RUNS`, `AGENT_RUNS_ALLOWED_EMAILS` | Set `NEXT_PUBLIC_AGENT_RUNS=true` to turn agent runs on, and put your Google address in `AGENT_RUNS_ALLOWED_EMAILS` (comma-separated; admins get in without it). Restart `npm run dev` after changing them. |
-   | Everything else (`_AWS_*` storage, CloudFront, `MINIO_ENDPOINT`, `DCC_DISPATCH_URL`, `DCC_AUTH_TOKEN`, `DCC_CALLBACK_BASE_URL`) | Leave empty. Screenshot upload/display won't work without object storage (run `install.sh` for local MinIO if you need it), and agent runs stay queued without a dispatch URL/token — both are fine for developing the agent-run request flow. Only set `DCC_DISPATCH_URL` + `DCC_AUTH_TOKEN` (shared with the dcc-worker) if you're testing dispatch to the worker end to end. |
+   | Everything else (`_AWS_*` storage, CloudFront, `MINIO_ENDPOINT`) | Leave empty. Screenshot upload/display won't work without object storage (run `install.sh` for local MinIO if you need it), and agent runs stay queued until a dcc-worker claims them — both are fine for developing the agent-run request flow. |
 
 ## Generating your AUTH_SECRET
 
@@ -106,10 +106,9 @@ Then open http://localhost:3000. Sign in with Google, then visit:
 ## Where the agent-run code lives
 
 - `src/app/(signed-in)/agent-runs/` — request form, and `[agentRunId]/` for one run
-- `src/app/(signed-in)/dashboard/components/crawl-request-list.tsx` — dashboard list
-- `src/app/api/crawl-requests/[crawlRequestId]/complete/route.ts` — completion webhook
-- `src/lib/actions/crawl-request.ts` — server actions
+- `src/app/(signed-in)/dashboard/components/agent-run-list.tsx` — dashboard list
+- `src/lib/actions/agent-run.ts` — server actions
 - `src/lib/auth/lab-access.ts`, `isLabMember` in `src/lib/auth/roles.ts` — lab-only access
-- `prisma/schema.prisma` — CrawlRequest model
+- `prisma/schema.prisma` — AgentRun model
 
 Read `AGENTS.md` before making application changes — the repo uses a plan-first protocol for app-behavior changes.
