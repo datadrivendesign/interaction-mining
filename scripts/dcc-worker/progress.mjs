@@ -3,8 +3,8 @@ import path from "node:path";
 import { isRetryable } from "./api.mjs";
 
 /**
- * Live progress: while dcc runs, report the steps it has finished so the run
- * page can show them before the run ends.
+ * Live progress: while dcc runs, report the steps it has finished, with their
+ * screenshots, so the run page can show them before the run ends.
  *
  * dcc writes each finished step to <traceDir>/steps/<0000>/record.json with
  * an atomic write, so a reader never sees half a file. Every few seconds the
@@ -21,6 +21,10 @@ export const PROGRESS_MS = 5_000;
 export const MAX_STEP_TEXT = 4000;
 /** The app's cap on steps per run. */
 export const MAX_PROGRESS_STEPS = 60;
+/** Ticks a screenshot upload is tried before it is left for the run's end. */
+export const MAX_UPLOAD_TRIES = 3;
+/** The app signs links for screenshots up to this size. */
+const MAX_SCREENSHOT_BYTES = 10 * 1024 * 1024;
 
 const STEP_DIR = /^\d{1,4}$/;
 
@@ -101,28 +105,126 @@ export async function readStepRecords(traceDir, fs = {}) {
 }
 
 /**
+ * A step's screenshot as dcc wrote it, or null when there is none (yet).
+ * @param {string} traceDir
+ * @param {number} step
+ */
+export async function readStepScreenshot(traceDir, step) {
+  try {
+    return await readFile(
+      path.join(
+        traceDir,
+        "steps",
+        String(step).padStart(4, "0"),
+        "screenshot.png",
+      ),
+    );
+  } catch {
+    return null;
+  }
+}
+
+/**
  * @param {{
- *   api: {progress?: (id: string, leaseId: string, steps: object[]) => Promise<boolean | null>},
+ *   api: {
+ *     progress?: (id: string, leaseId: string, steps: object[]) => Promise<boolean | null>,
+ *     uploadUrls?: (id: string, leaseId: string, shots: Array<{step: number, bytes: number}>) => Promise<null | Array<{step: number, key: string, url: string}>>,
+ *     putScreenshot?: (url: string, bytes: Buffer) => Promise<void>,
+ *   },
  *   job: {agentRunId: string, leaseId: string},
  *   log: (line: string) => void,
  *   intervalMs?: number,
  *   read?: (traceDir: string) => Promise<object[]>,
+ *   readScreenshot?: (traceDir: string, step: number) => Promise<Buffer | null>,
  * }} opts
  */
 export function createProgressReporter(opts) {
   const id = opts.job.agentRunId;
   const read = opts.read ?? ((dir) => readStepRecords(dir));
+  const readScreenshot = opts.readScreenshot ?? readStepScreenshot;
+  const canUpload =
+    typeof opts.api.uploadUrls === "function" &&
+    typeof opts.api.putScreenshot === "function";
+  /** step -> S3 key of its uploaded screenshot */
+  const uploaded = new Map();
+  /** step -> failed upload tries */
+  const failures = new Map();
   let traceDir = null;
   let timer = null;
   let lastSent = null;
   let inFlight = null;
   let warned = false;
+  let uploadWarned = false;
   // An app without the progress route (or a fake without it) turns it off.
   let stopped = typeof opts.api.progress !== "function";
 
+  function uploadFailed(steps, err) {
+    for (const step of steps) failures.set(step, (failures.get(step) ?? 0) + 1);
+    if (!uploadWarned) {
+      const why = err instanceof Error ? err.message : String(err);
+      opts.log(`run ${id}: live screenshot upload failed (${why}); will retry`);
+      uploadWarned = true;
+    }
+  }
+
+  /**
+   * Uploads the screenshots of finished steps not uploaded yet. Failures are
+   * retried on later ticks, MAX_UPLOAD_TRIES at most; the run's end uploads
+   * whatever is left. The links never reach the log.
+   */
+  async function uploadNew(steps) {
+    const wanted = [];
+    for (const { step } of steps) {
+      if (uploaded.has(step) || (failures.get(step) ?? 0) >= MAX_UPLOAD_TRIES) {
+        continue;
+      }
+      const bytes = await readScreenshot(traceDir, step);
+      if (!bytes || bytes.length === 0 || bytes.length > MAX_SCREENSHOT_BYTES) {
+        continue;
+      }
+      wanted.push({ step, bytes });
+    }
+    if (wanted.length === 0) return;
+
+    let links;
+    try {
+      links = await opts.api.uploadUrls(
+        id,
+        opts.job.leaseId,
+        wanted.map(({ step, bytes }) => ({ step, bytes: bytes.length })),
+      );
+    } catch (err) {
+      uploadFailed(
+        wanted.map((w) => w.step),
+        err,
+      );
+      return;
+    }
+    if (links === null) {
+      stopped = true; // the lease is lost
+      return;
+    }
+    const linkFor = new Map(links.map((l) => [l.step, l]));
+    for (const { step, bytes } of wanted) {
+      const link = linkFor.get(step);
+      if (!link) continue;
+      try {
+        await opts.api.putScreenshot(link.url, bytes);
+        uploaded.set(step, link.key);
+      } catch (err) {
+        uploadFailed([step], err);
+      }
+    }
+  }
+
   async function send() {
-    const steps = await read(traceDir);
-    if (steps.length === 0) return;
+    const records = await read(traceDir);
+    if (records.length === 0) return;
+    if (canUpload) await uploadNew(records);
+    if (stopped) return;
+    const steps = records.map((s) =>
+      uploaded.has(s.step) ? { ...s, screenshotKey: uploaded.get(s.step) } : s,
+    );
     const body = JSON.stringify(steps);
     if (body === lastSent) return;
     try {
@@ -169,6 +271,10 @@ export function createProgressReporter(opts) {
       timer = null;
       if (inFlight) await inFlight;
       await tick();
+    },
+    /** step -> key of every screenshot already uploaded, for the completion. */
+    uploaded() {
+      return new Map(uploaded);
     },
     stop() {
       stopped = true;

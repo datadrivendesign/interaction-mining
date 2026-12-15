@@ -7,6 +7,7 @@ import path from "node:path";
 import { WorkerApiError } from "../api.mjs";
 import {
   MAX_STEP_TEXT,
+  MAX_UPLOAD_TRIES,
   createProgressReporter,
   readStepRecords,
   toProgressStep,
@@ -176,4 +177,117 @@ test("an API without progress (an older fake or client) leaves the run alone", a
   reporter.start("/trace");
   await reporter.flush();
   reporter.stop();
+});
+
+/** A reporter with screenshot uploads; steps and PNGs are set by the test. */
+function setupUploads({ uploadUrls, putScreenshot } = {}) {
+  const calls = [];
+  const logs = [];
+  const shots = new Map();
+  let steps = [];
+  const api = {
+    progress: async (...args) => {
+      calls.push(["progress", ...args]);
+      return true;
+    },
+    uploadUrls: async (id, lease, wanted) => {
+      calls.push(["uploadUrls", wanted]);
+      if (uploadUrls) return uploadUrls(wanted);
+      return wanted.map(({ step }) => ({
+        step,
+        key: `agent-runs/${id}/steps/${step}.png`,
+        url: `https://signed.example/${step}?X-Amz-Signature=secret`,
+      }));
+    },
+    putScreenshot: async (url, bytes) => {
+      calls.push(["putScreenshot", url, bytes.length]);
+      if (putScreenshot) return putScreenshot(url);
+    },
+  };
+  const reporter = createProgressReporter({
+    api,
+    job,
+    log: (line) => logs.push(line),
+    intervalMs: 60_000,
+    read: async () => steps,
+    readScreenshot: async (_dir, step) => shots.get(step) ?? null,
+  });
+  reporter.start("/trace");
+  return {
+    reporter,
+    calls,
+    logs,
+    setSteps: (n) => {
+      steps = Array.from({ length: n }, (_, i) => toProgressStep(record(i), i));
+    },
+    shot: (step, size = 5) => shots.set(step, Buffer.alloc(size, 1)),
+    sent: () => calls.filter((c) => c[0] === "progress").at(-1)[3],
+    count: (name) => calls.filter((c) => c[0] === name).length,
+  };
+}
+
+test("each new step's screenshot is uploaded once and its key reported", async () => {
+  const t = setupUploads();
+  t.setSteps(1);
+  t.shot(0);
+  await t.reporter.flush();
+  assert.deepEqual(
+    t.sent().map((s) => s.screenshotKey),
+    [`agent-runs/${job.agentRunId}/steps/0.png`],
+  );
+  t.setSteps(2);
+  t.shot(1, 7);
+  await t.reporter.flush();
+  await t.reporter.flush();
+  // Step 0 is not uploaded again; step 1 is, with its real size declared.
+  assert.equal(t.count("putScreenshot"), 2);
+  assert.deepEqual(t.calls.filter((c) => c[0] === "uploadUrls")[1][1], [
+    { step: 1, bytes: 7 },
+  ]);
+  assert.deepEqual(
+    t.sent().map((s) => s.screenshotKey),
+    [0, 1].map((n) => `agent-runs/${job.agentRunId}/steps/${n}.png`),
+  );
+  assert.deepEqual(
+    [...t.reporter.uploaded()],
+    [0, 1].map((n) => [n, `agent-runs/${job.agentRunId}/steps/${n}.png`]),
+  );
+});
+
+test("a step without its screenshot yet is reported without a key", async () => {
+  const t = setupUploads();
+  t.setSteps(1);
+  await t.reporter.flush();
+  assert.equal(t.count("uploadUrls"), 0);
+  assert.equal(t.sent()[0].screenshotKey, undefined);
+});
+
+test("a failed upload is retried a few times, logged once, and never logs the link", async () => {
+  const t = setupUploads({
+    putScreenshot: () => {
+      throw new WorkerApiError("screenshot upload responded 403", 403);
+    },
+  });
+  t.setSteps(1);
+  t.shot(0);
+  for (let i = 0; i < MAX_UPLOAD_TRIES + 2; i++) await t.reporter.flush();
+  assert.equal(t.count("putScreenshot"), MAX_UPLOAD_TRIES);
+  assert.equal(t.logs.length, 1);
+  assert.ok(!t.logs[0].includes("signed.example"));
+  // The step itself is still reported, without a key.
+  assert.equal(t.count("progress"), 1);
+  assert.equal(t.sent()[0].screenshotKey, undefined);
+  assert.equal(t.reporter.uploaded().size, 0);
+});
+
+test("a lost lease at upload-urls stops the reporter", async () => {
+  const t = setupUploads({ uploadUrls: () => null });
+  t.setSteps(1);
+  t.shot(0);
+  await t.reporter.flush();
+  t.setSteps(2);
+  t.shot(1);
+  await t.reporter.flush();
+  assert.equal(t.count("uploadUrls"), 1);
+  assert.equal(t.count("progress"), 0);
 });

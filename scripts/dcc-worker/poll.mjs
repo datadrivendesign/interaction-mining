@@ -65,13 +65,22 @@ export async function withRetry(fn, opts) {
  * image is still in the local trace folder.
  * @param {{agentRunId: string, leaseId: string}} job
  * @param {Array<Record<string, unknown>>} steps result.json steps; may carry screenshotBase64
+ * @param {Map<number, string>} [already] step -> key of screenshots uploaded
+ *   while the run went on (live progress); those are not uploaded again
  * @returns {Promise<Array<Record<string, unknown>> | null>} null when the lease is lost
  */
-export async function uploadScreenshots(job, steps, deps) {
+export async function uploadScreenshots(job, steps, deps, already = new Map()) {
   const prepared = steps.map((raw, i) => {
     const step = raw && typeof raw === "object" ? raw : {};
     const { screenshotBase64, ...rest } = step;
     const number = typeof step.step === "number" ? step.step : i;
+    // Uploaded while the run went on: same key, nothing to send again.
+    if (already.has(number)) {
+      return {
+        step: { ...rest, step: number, screenshotKey: already.get(number) },
+        bytes: null,
+      };
+    }
     const bytes =
       typeof screenshotBase64 === "string" && screenshotBase64
         ? Buffer.from(screenshotBase64.split(",").pop(), "base64")
@@ -198,7 +207,12 @@ export async function processJob(job, deps) {
 
     let result = run.result;
     if (result && Array.isArray(result.steps)) {
-      const steps = await uploadScreenshots(job, result.steps, deps);
+      const steps = await uploadScreenshots(
+        job,
+        result.steps,
+        deps,
+        progress.uploaded(),
+      );
       if (steps === null) return "lease_lost";
       result = { ...result, steps };
     }

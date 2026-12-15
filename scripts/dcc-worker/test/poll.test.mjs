@@ -114,6 +114,30 @@ test("uploadScreenshots swaps images for keys and keeps steps without one", asyn
   assert.ok(steps.every((s) => !("screenshotBase64" in s)));
 });
 
+test("uploadScreenshots reuses keys uploaded during the run", async () => {
+  const api = fakeApi();
+  const steps = await uploadScreenshots(
+    job,
+    [
+      { step: 0, screenshotBase64: png(0) },
+      { step: 1, screenshotBase64: png(1) },
+    ],
+    deps(api, null),
+    new Map([[0, `agent-runs/${RUN}/steps/0.png`]]),
+  );
+  assert.deepEqual(
+    steps.map((s) => s.screenshotKey),
+    [`agent-runs/${RUN}/steps/0.png`, `agent-runs/${RUN}/steps/1.png`],
+  );
+  assert.ok(!JSON.stringify(steps).includes("screenshotBase64"));
+  const [, , , wanted] = api.calls.find((c) => c[0] === "uploadUrls");
+  assert.deepEqual(
+    wanted.map((w) => w.step),
+    [1],
+  );
+  assert.equal(api.calls.filter((c) => c[0] === "putScreenshot").length, 1);
+});
+
 test("a failed screenshot upload drops that key, not the run", async () => {
   const api = fakeApi({
     putScreenshot: async () => {
@@ -316,6 +340,11 @@ test("end to end: a real dcc process (faked) runs, uploads and completes; the tr
     );
     assert.ok(!JSON.stringify(progress).includes("a private reply"));
     assert.equal(progress.at(-1)[2], job.leaseId);
+    // Screenshots went up live and were not uploaded again at the end.
+    assert.deepEqual(
+      progress.at(-1)[3].map((s) => s.screenshotKey),
+      [`agent-runs/${RUN}/steps/0.png`, `agent-runs/${RUN}/steps/1.png`],
+    );
 
     const puts = api.calls.filter((c) => c[0] === "putScreenshot");
     assert.equal(puts.length, 2);
