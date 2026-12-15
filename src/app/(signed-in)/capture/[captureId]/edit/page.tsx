@@ -19,11 +19,9 @@ import { toast } from "sonner";
 import {
   DraftTraceFormData,
   RedactionSchema,
-  ScreenGestureSchema,
   TraceFormData,
   TraceFormSchema,
 } from "./components/types";
-
 import { Button } from "@/components/ui/button";
 import Sheet from "./components/sheet";
 
@@ -36,10 +34,18 @@ import RedactScreen from "./components/redact-screen";
 import { RedactScreenJumpTarget } from "./components/redact-screen/redact-screen";
 import RedactDoc from "./components/redact-screen/doc.mdx";
 
-import { DraftFetchResults, getDraftFiles, handleDraftSave } from "./util";
-import { revalidateCaptureCaches, updateCapture } from "@/lib/actions";
-import { CaptureStatus } from "@prisma/client";
-import { generateSignedCloudFrontURL } from "@/lib/aws/s3/server";
+import {
+  DraftFetchResults,
+  dedupeScreensById,
+  getDraftFiles,
+  handleDraftSave,
+} from "./util";
+import {
+  getSignedCaptureFileUrl,
+  revalidateCaptureCaches,
+  updateCapture,
+} from "@/lib/actions";
+import { Capture, CaptureStatus } from "@prisma/client";
 import {
   ChecklistLayoutMode,
   FeedbackChecklist,
@@ -47,6 +53,18 @@ import {
 import { fileFetcher } from "../util";
 import { ListedFiles } from "@/lib/actions";
 import { ScreenBlobRegistryProvider } from "./screen-blob-registry";
+import { draftVersionFromKey } from "@/lib/aws/s3/upload-purpose";
+import {
+  emptySelfChecks,
+  SELF_CHECK_COUNT,
+} from "./components/review/components/self-check";
+import {
+  collectIncompleteScreens,
+  collectUnlabelledRedactions,
+  describeIncompleteScreens,
+  describeUnlabelledRedactions,
+  getTraceCompletenessIssues,
+} from "./util/trace-validation";
 import {
   parseFeedbackChecklistItems,
   upgradeLegacyFeedbackText,
@@ -68,6 +86,13 @@ const FEEDBACK_STEP_ORDER = [
   TraceSteps.Redact,
   TraceSteps.Review,
 ];
+
+/** Statuses where staff edit in place and the status does not change. */
+function isStaffEditStatus(status: CaptureStatus): boolean {
+  return (
+    status === CaptureStatus.REVIEWING || status === CaptureStatus.REVIEWED
+  );
+}
 
 export default function Page() {
   const CHECKLIST_LAYOUT_STORAGE_KEY = "edit-feedback-checklist-layout";
@@ -97,6 +122,10 @@ export default function Page() {
     useState<RepairScreenJumpTarget | null>(null);
   const [redactScreenJumpTarget, setRedactScreenJumpTarget] =
     useState<RedactScreenJumpTarget | null>(null);
+  // Identifies each jump request so the editors can apply one exactly once.
+  // A counter rather than a timestamp: two clicks inside the same millisecond
+  // would otherwise share a nonce, and the second jump would be dropped.
+  const jumpNonceRef = useRef(0);
   const [checklistLayoutMode, setChecklistLayoutMode] =
     useState<ChecklistLayoutMode>(() => {
       if (typeof window === "undefined") {
@@ -126,6 +155,15 @@ export default function Page() {
     [TraceSteps.Redact]: undefined,
     [TraceSteps.Review]: undefined,
   });
+
+  // The draft this page last loaded or saved. Staff saves are refused by the
+  // server if someone saved a newer one since (see saveCaptureDraft).
+  const draftVersionRef = useRef<string | null>(null);
+  const saveDraft = async (data: TraceFormData, target: Capture) => {
+    const res = await handleDraftSave(data, target, draftVersionRef.current);
+    if (res.ok) draftVersionRef.current = res.data.version;
+    return res;
+  };
 
   const methods = useForm<TraceFormData>({
     defaultValues: {
@@ -173,7 +211,9 @@ export default function Page() {
         return 0;
       });
       const latestDraftFile = draftFiles[draftFiles.length - 1];
-      const signedLatestDraftFileRes = await generateSignedCloudFrontURL(
+      draftVersionRef.current = draftVersionFromKey(latestDraftFile.fileKey);
+      const signedLatestDraftFileRes = await getSignedCaptureFileUrl(
+        captureId,
         latestDraftFile.fileKey,
       );
       if (!signedLatestDraftFileRes.ok) {
@@ -184,6 +224,15 @@ export default function Page() {
       const draftFileResponse = await fetch(
         signedLatestDraftFileRes.data.signedUrl,
       );
+      // Checked, because an error response body is not draft JSON and parsing it
+      // throws somewhere far less obvious than here.
+      if (!draftFileResponse.ok) {
+        setDraftFetchResult(DraftFetchResults.ERROR);
+        console.error(
+          `Failed to download draft file: ${draftFileResponse.status}`,
+        );
+        return;
+      }
       const draftFormData: DraftTraceFormData = await draftFileResponse.json();
 
       // Check if we already have screens with src data to avoid overwriting
@@ -204,10 +253,13 @@ export default function Page() {
       }
 
       if (!hasScreensWithSrc) {
+        // Screen id keys selection, gestures, redactions and VHs, so a repeated
+        // id in a draft would make all four ambiguous.
+        const draftScreens = dedupeScreensById(draftFormData.screens);
         // grab screens
         methods.setValue(
           "screens",
-          draftFormData.screens.map((screen) => ({
+          draftScreens.map((screen) => ({
             id: screen.id,
             src: "",
             timestamp: screen.timestamp,
@@ -215,14 +267,24 @@ export default function Page() {
         );
         // grab vh from android screens
         const draftVHs: { [key: string]: any } = {};
-        draftFormData.screens.forEach((screen) => {
+        draftScreens.forEach((screen) => {
           draftVHs[screen.id] = null;
         });
         methods.setValue("vhs", draftVHs);
       }
       setDraftFetchResult(DraftFetchResults.SUCCESS);
     };
-    fetchFiles();
+    // Every early return above reports failure, but a *thrown* failure had
+    // nowhere to go: `fetch` rejects on a network error rather than returning
+    // something falsy, and `.json()` throws on a body that is not JSON. Either
+    // escaped as an unhandled rejection, so the state never left LOADING and the
+    // editor sat on "Loading saved draft data..." for good — with the error state
+    // it needed already built and wired to a message telling the worker what to
+    // do about it.
+    fetchFiles().catch((error) => {
+      setDraftFetchResult(DraftFetchResults.ERROR);
+      console.error(`Failed to load draft data: ${error}`);
+    });
   }, [captureId, draftFetchResult, methods]);
 
   // Fetch video files once when component mounts - files won't change during edit session
@@ -269,9 +331,11 @@ export default function Page() {
       isAutosavingRef.current = true;
       try {
         const data = methods.getValues();
-        const saveRes = await handleDraftSave(data, capture);
+        const saveRes = await saveDraft(data, capture);
         if (saveRes.ok) {
           toast.success("Draft autosaved");
+        } else {
+          toast.error(saveRes.message || "Autosave failed.");
         }
       } catch (error) {
         console.error("Autosave failed:", error);
@@ -287,6 +351,15 @@ export default function Page() {
   }, [capture]);
 
   const [stepIndex, setStepIndex] = useState(0);
+  // The worker's self-check before Finish. Page state only, never saved, so
+  // it starts empty on every visit (and after a send-back). Staff editing in
+  // review never see it.
+  const [selfChecks, setSelfChecks] = useState<boolean[]>(emptySelfChecks);
+  const needsSelfCheck = !!capture && !isStaffEditStatus(capture.status);
+  const selfCheckCount = selfChecks.filter(Boolean).length;
+  const isSelfCheckDone = selfCheckCount === SELF_CHECK_COUNT;
+  const isFinishBlockedBySelfCheck =
+    stepIndex === TraceSteps.Review && needsSelfCheck && !isSelfCheckDone;
 
   useEffect(() => {
     if (!capture || draftFetchResult !== DraftFetchResults.SUCCESS) {
@@ -342,6 +415,13 @@ export default function Page() {
       ...prev,
       ...nextOverrides,
     }));
+
+    // Only the owner may write feedback through `updateCapture`. Staff fixing
+    // a capture in review see the upgraded text locally; the stored text is
+    // upgraded the next time the owner opens it.
+    if (isStaffEditStatus(capture.status)) {
+      return;
+    }
 
     void updateCapture(captureId, nextOverrides).then(async (result) => {
       if (result.ok) {
@@ -558,65 +638,57 @@ export default function Page() {
     setIsSubmitting(true);
     // check zod schema validation for each step
     if (stepIndex === TraceSteps.Capture) {
-      // validate all screen gestures except the last one
-      const allButLastScreenIds = methods
-        .getValues()
-        .screens.slice(0, -1)
-        .map((s) => s.id);
-      const allButLastScreenGestures = Object.fromEntries(
-        Object.entries(methods.getValues().gestures).filter(([id, _]) =>
-          allButLastScreenIds.includes(id),
-        ),
+      const { screens: currentScreens, gestures: currentGestures } =
+        methods.getValues();
+      const incompleteScreens = collectIncompleteScreens(
+        currentScreens,
+        currentGestures,
       );
-      // Validate the "gestures"
-      const validation = ScreenGestureSchema.safeParse({
-        ...methods.getValues(),
-        gestures: allButLastScreenGestures,
-      });
-      if (!validation.success) {
-        console.error(validation.error.issues);
-        const errors = validation.error.issues || "Invalid input";
-        errors.forEach((error) => {
-          toast.error(error.message);
-        });
+      if (incompleteScreens.length > 0) {
+        toast.error(describeIncompleteScreens(incompleteScreens));
         setIsSubmitting(false);
         return;
       }
     } else if (stepIndex === TraceSteps.Redact) {
-      // Validate the "redactions"
-      const validation = RedactionSchema.safeParse(
-        methods.getValues().redactions,
+      const { screens: currentScreens, redactions: currentRedactions } =
+        methods.getValues();
+      // Unlabelled boxes first, named per screen. The schema can only say "each
+      // redaction must have an annotation", which leaves the worker opening
+      // screens one by one to find out where.
+      const unlabelledRedactions = collectUnlabelledRedactions(
+        currentScreens,
+        currentRedactions,
       );
+      if (unlabelledRedactions.length > 0) {
+        toast.error(describeUnlabelledRedactions(unlabelledRedactions));
+        setIsSubmitting(false);
+        return;
+      }
+
+      // Then the structural check, for anything malformed the UI should not be
+      // able to produce.
+      const validation = RedactionSchema.safeParse(currentRedactions);
       if (!validation.success) {
         console.error(validation.error.issues);
-        const errors = validation.error.issues || "Invalid input";
-        errors.forEach((error) => {
-          toast.error(error.message);
-        });
+        new Set(validation.error.issues.map((issue) => issue.message)).forEach(
+          (message) => toast.error(message),
+        );
         setIsSubmitting(false);
         return;
       }
     } else if (stepIndex === TraceSteps.Review) {
-      // validate all screen gestures except the last one
-      const allButLastScreenIds = methods
-        .getValues()
-        .screens.slice(0, -1)
-        .map((s) => s.id);
-      const allButLastScreenGestures = Object.fromEntries(
-        Object.entries(methods.getValues().gestures).filter(([id, _]) =>
-          allButLastScreenIds.includes(id),
-        ),
-      );
-      // Validate the entire trace form, especially "description"
-      const validation = TraceFormSchema.safeParse({
-        ...methods.getValues(),
-        gestures: allButLastScreenGestures,
-      });
-      if (!validation.success) {
-        const errors = validation.error.issues || "Invalid input";
-        errors.forEach((error) => {
-          toast.error(error.message);
-        });
+      if (isFinishBlockedBySelfCheck) {
+        toast.error("Tick all six boxes under Check your work first.");
+        setIsSubmitting(false);
+        return;
+      }
+      // The same check staff run before Approve, so the two cannot drift
+      // apart: unfinished screens and unlabelled boxes, then the schema (the
+      // description above all, which is only written at this step). This is
+      // the gate that decides whether a trace reaches a reviewer.
+      const issues = getTraceCompletenessIssues(methods.getValues());
+      if (issues.length > 0) {
+        issues.forEach((message) => toast.error(message));
         setIsSubmitting(false);
         return;
       }
@@ -630,9 +702,19 @@ export default function Page() {
         // upload progress to storage as draft state
         const data = methods.getValues();
         // save review data to s3 and route to evaluate
-        const saveRes = await handleDraftSave(data, capture!);
+        const saveRes = await saveDraft(data, capture!);
         if (!saveRes.ok) {
           throw new Error(saveRes.message || "Failed to save draft");
+        }
+        // Staff fixing a capture in review (REVIEWING) or at the final check
+        // (REVIEWED): the status stays, and the fixed draft is what they
+        // approve on the review page. Only the owner submits (Finish →
+        // REVIEWING).
+        if (capture && isStaffEditStatus(capture.status)) {
+          await revalidateCaptureCaches();
+          toast.success("Fixes saved. Back to review.");
+          router.push(`/capture/${captureId}/evaluate`);
+          return;
         }
         const updateResult = await updateCapture(captureId, {
           status: CaptureStatus.REVIEWING,
@@ -660,7 +742,7 @@ export default function Page() {
     e.preventDefault();
     setIsSubmitting(true);
     const data = methods.getValues();
-    const saveRes = await handleDraftSave(data, capture!);
+    const saveRes = await saveDraft(data, capture!);
     if (saveRes.ok) {
       toast.success("Draft saved");
     } else {
@@ -716,7 +798,22 @@ export default function Page() {
           />
         );
       case 2:
-        return <Review capture={capture} />;
+        return (
+          <Review
+            capture={capture}
+            selfCheck={
+              needsSelfCheck
+                ? {
+                    checks: selfChecks,
+                    onChange: (index, checked) =>
+                      setSelfChecks((prev) =>
+                        prev.map((value, i) => (i === index ? checked : value)),
+                      ),
+                  }
+                : undefined
+            }
+          />
+        );
       default:
         return null;
     }
@@ -727,9 +824,10 @@ export default function Page() {
       return;
     }
 
+    jumpNonceRef.current += 1;
     const nextTarget = {
       screenId,
-      nonce: Date.now(),
+      nonce: jumpNonceRef.current,
     };
 
     if (stepIndex === TraceSteps.Redact) {
@@ -749,12 +847,12 @@ export default function Page() {
       <FormProvider {...methods}>
         <ScreenBlobRegistryProvider>
           <main
-            className="relative flex flex-col w-dvw h-[calc(100dvh-64px)] bg-white dark:bg-black overflow-hidden"
+            className="relative flex h-[calc(100dvh-64px)] w-dvw flex-col overflow-hidden bg-white dark:bg-black"
             style={{ "--nav-height": `${height}px` } as React.CSSProperties}
           >
             {!isTraceLoading ? (
               <>
-                <div className="relative flex flex-col w-full h-[calc(100%-var(--nav-height))]">
+                <div className="relative flex h-[calc(100%-var(--nav-height))] w-full flex-col">
                   <div className="flex min-h-0 min-w-0 flex-1">
                     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                       {hasAnyFeedback &&
@@ -789,7 +887,7 @@ export default function Page() {
                             }
                           />
                         )}
-                      <div className="flex w-full min-h-0 min-w-0 flex-1 flex-col items-center">
+                      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col items-center">
                         {editorRender()}
                       </div>
                     </div>
@@ -827,9 +925,9 @@ export default function Page() {
                 </div>
                 <nav
                   ref={navRef}
-                  className="sticky bottom-0 flex grow-0 shrink justify-between w-full h-auto px-6 py-4 bg-white dark:bg-black backdrop-blur-sm border-t border-neutral-200 dark:border-neutral-800"
+                  className="sticky bottom-0 flex h-auto w-full shrink grow-0 justify-between border-t border-neutral-200 bg-white px-6 py-4 backdrop-blur-sm dark:border-neutral-800 dark:bg-black"
                 >
-                  <div className="flex gap-2 items-center">
+                  <div className="flex items-center gap-2">
                     <h1 className="inline-flex items-center text-lg font-semibold text-neutral-950 dark:text-neutral-50">
                       <span className="inline-flex items-center text-muted-foreground">
                         New Trace <ChevronRight className="size-6" />{" "}
@@ -860,7 +958,7 @@ export default function Page() {
                       Back to Upload
                     </Button>
                   </div>
-                  <div className="flex gap-4 items-center">
+                  <div className="flex items-center gap-4">
                     <Button
                       className="mr-8 hover:cursor-pointer"
                       variant="outline"
@@ -869,7 +967,7 @@ export default function Page() {
                     >
                       {isAutosavingRef.current ? (
                         <>
-                          <Loader2 className="size-4 animate-spin mr-2" />
+                          <Loader2 className="mr-2 size-4 animate-spin" />
                           Autosaving...
                         </>
                       ) : (
@@ -877,7 +975,7 @@ export default function Page() {
                       )}
                     </Button>
                   </div>
-                  <div className="flex gap-4 items-center">
+                  <div className="flex items-center gap-4">
                     <Button
                       className="hover:cursor-pointer"
                       variant="outline"
@@ -891,13 +989,22 @@ export default function Page() {
                         onClick={handleNext}
                         disabled={
                           isSubmitting ||
-                          activeStepReadiness.isBlockingNavigation
+                          activeStepReadiness.isBlockingNavigation ||
+                          isFinishBlockedBySelfCheck
                         }
                       >
                         {isSubmitting && (
                           <Loader2 className="size-4 animate-spin" />
                         )}
-                        {stepIndex < TraceSteps.Review ? "Next" : "Finish"}
+                        {stepIndex < TraceSteps.Review
+                          ? "Next"
+                          : capture?.status === CaptureStatus.REVIEWING
+                            ? "Save and return to review"
+                            : capture?.status === CaptureStatus.REVIEWED
+                              ? "Save and return to final check"
+                              : isFinishBlockedBySelfCheck
+                                ? `Finish · ${selfCheckCount} of ${SELF_CHECK_COUNT} checked`
+                                : "Finish"}
                       </Button>
                       {activeStepReadiness.isBlockingNavigation &&
                       activeStepReadiness.reason ? (
@@ -910,9 +1017,9 @@ export default function Page() {
                 </nav>
               </>
             ) : (
-              <div className="flex flex-col grow justify-center items-center w-full h-full">
-                <Loader2 className="text-muted-foreground size-8 animate-spin" />
-                <h1 className="text-xl md:text-2xl font-bold tracking-tight">
+              <div className="flex h-full w-full grow flex-col items-center justify-center">
+                <Loader2 className="size-8 animate-spin text-muted-foreground" />
+                <h1 className="text-xl font-bold tracking-tight md:text-2xl">
                   Loading capture...
                 </h1>
               </div>

@@ -4,10 +4,11 @@ import { prisma } from "@/lib/prisma";
 import { Role } from "@prisma/client";
 import { auth } from "../auth";
 import { ActionPayload } from "./types";
+import { isAdmin } from "@/lib/auth/roles";
 
 export async function updateUserRole(
-  userId: string, 
-  newRole: Role
+  userId: string,
+  newRole: Role,
 ): Promise<ActionPayload<null>> {
   // do security checks to make sure only admin can update role
   const session = await auth();
@@ -18,14 +19,14 @@ export async function updateUserRole(
       data: null,
     };
   }
-  if (session.user.role !== Role.ADMIN) {
+  if (!isAdmin(session)) {
     return {
       ok: false,
       message: "Unauthorized: Only admins can update user roles",
       data: null,
     };
   }
-  if (session.user.id === userId && newRole === Role.USER)  {
+  if (session.user.id === userId && newRole === Role.USER) {
     return {
       ok: false,
       message: "Cannot demote yourself from admin role",

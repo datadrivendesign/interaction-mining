@@ -35,8 +35,23 @@ prisma/scripts/
 | Script | Purpose |
 |--------|---------|
 | `explore-capture-stats.mjs` | Aggregate and per-status counts (captures, traces, screens, apps) and approval-rate metrics per user. Supports `basic-stats` and `approval-metrics` operations. |
+| `upload-baseline.mjs` | Upload reliability baseline from S3 (no database). `put-latency` parses S3 server access logs for PUT duration normalized by object size; `duplicate-uploads` finds byte-identical videos re-uploaded to the same capture. Supports `all` and `--json`. |
 
 User IDs to exclude are loaded from `data/known-user-ids.json` (gitignored). If that file is absent the script falls back to an empty exclusion list.
+
+`upload-baseline.mjs` reads AWS credentials from the standard credential chain rather than `.env.local`, and takes bucket names from flags or the environment — nothing account-specific is defaulted in source:
+
+```bash
+AWS_PROFILE=<profile> UPLOAD_BUCKET=<bucket> \
+  node prisma/scripts/analytics/upload-baseline.mjs duplicate-uploads
+
+AWS_PROFILE=<profile> UPLOAD_BUCKET=<bucket> ACCESS_LOG_BUCKET=<log-bucket> \
+  node prisma/scripts/analytics/upload-baseline.mjs put-latency --days 7
+```
+
+`UPLOAD_BUCKET` falls back to `_AWS_UPLOAD_BUCKET` and the region to `_AWS_REGION`, so an existing AWS environment mostly works as-is. `--bucket`, `--log-bucket`, `--region` and `--profile` override.
+
+The script issues only `ListObjectsV2` and `GetObject`. Access logs carry a remote IP but no requester identity, so it reports population-level statistics and never geolocates; pass `--cohort-file` with volunteered IP prefixes to compare a consented cohort. Background in `plans/bugs/long-haul-upload-reliability.md`.
 
 ---
 
@@ -69,13 +84,13 @@ One-time scripts. Safe to re-run (idempotent where noted), but intended to be ex
 
 ## task-curation/
 
-MJS scripts that export and filter data from the database to feed into the Python task-curation pipeline (`scripts/task-curation/`). Typical workflow:
+MJS scripts that export and filter data from the database to feed into the Python task-curation pipeline (now the `odim-curation-pipeline` repository). Typical workflow:
 
 ```
 1. export-candidate-task-apps.mjs         → candidate-task-apps-export.json
 2. filter-candidate-task-apps.mjs         → candidate-task-apps-filtered.json  (remove games + isTaken)
 3. export-ios-apps-with-captures-or-traces.mjs → ios-apps-with-captures-or-traces.json  (exclusion list)
-4. (hand off to Python pipeline — see scripts/curation-pipeline/)
+4. (hand off to the Python pipeline in the odim-curation-pipeline repository)
 5. convert-ios-existing-apps-to-csv.mjs   → claimed-ios-apps.csv  (audit view)
 ```
 
@@ -112,16 +127,10 @@ Gitignored files consumed by scripts at runtime:
 
 ---
 
-## Related: scripts/curation-pipeline/ (Python pipeline)
+## Related: the Python curation pipeline (separate repository)
 
-The Python pipeline lives at `scripts/curation-pipeline/` (top-level, outside `prisma/`). It consumes the JSON exported by the MJS scripts above and produces curated task lists and worker assignment PDFs.
-
-| Script | Purpose |
-|--------|---------|
-| `curate_tasks.py` | Call Claude Haiku to generate task descriptions for each app. |
-| `curate_db_apps.py` | Same as above, but reads apps directly from MongoDB. |
-| `cleanup_tasks.py` | Audit existing curated tasks: fix placeholder emails, reword tasks >100 chars. |
-| `find_truncated.py` | Find tasks that were truncated mid-word at the old 75-char hard cutoff. |
-| `assign_tasks.py` | Score and rank curated apps, assign batches to workers, skip apps already in the DB. |
-| `export_worker_pdfs.py` | Generate per-worker PDF packets with interactive checkboxes. |
-| `run_pipeline.sh` | Local convenience wrapper (gitignored — references external paths). |
+The Python pipeline that scrapes new apps, writes and reviews their tasks, and
+imports them into `candidate_task_apps` used to live at
+`scripts/curation-pipeline/`. It moved to its own repository,
+`odim-curation-pipeline`, in November 2026. It consumes the JSON exported by
+the MJS scripts above.

@@ -25,7 +25,14 @@ import DoubleTapIcon from "@/components/ui/gesture-icons/double-tap-01.svg";
 import TouchHoldIcon from "@/components/ui/gesture-icons/touch-and-hold.svg";
 
 import { cn } from "@/lib/utils";
-import { GESTURE_GROUP_TYPES, GESTURE_TYPES } from "@/lib/utils/gesture-types";
+import {
+  GESTURE_GROUP_TYPES,
+  GESTURE_TYPES,
+  normalizeGestureType,
+} from "@/lib/utils/gesture-types";
+
+// Lives in gesture-types (no "use client") so server code can use it too.
+export { normalizeGestureType };
 
 const ICON_BOX_SIZE = "w-6 h-6";
 const HUGE_ICON_SIZE = "w-6 h-6";
@@ -44,7 +51,7 @@ export const IconBox = ({
 }) => (
   <span
     className={cn(
-      "gesture-icon-box inline-flex items-center justify-center flex-shrink-0",
+      "gesture-icon-box inline-flex flex-shrink-0 items-center justify-center",
       ICON_BOX_SIZE,
       "text-[var(--gesture-accent,#854d0e)]", // Inherits amber tone by default, near-black inside marker
       className,
@@ -68,7 +75,7 @@ const CustomSvg = ({
   <IconBox>
     <span className={cn("flex items-center justify-center", CUSTOM_ICON_SIZE)}>
       <Svg
-        className={cn("block w-full h-full gesture-icon-custom", className)}
+        className={cn("gesture-icon-custom block h-full w-full", className)}
         preserveAspectRatio="xMidYMid meet"
       />
     </span>
@@ -91,14 +98,13 @@ export const GestureOptionSchema: z.ZodType<{
   label: string;
   icon?: React.ReactNode;
   subGestures?: any;
-}> = z.lazy(
-  (): z.ZodType<any> =>
-    z.object({
-      value: z.string(),
-      label: z.string(),
-      icon: z.custom<React.ReactNode>().optional(),
-      subGestures: z.array(GestureOptionSchema).optional(),
-    }),
+}> = z.lazy((): z.ZodType<any> =>
+  z.object({
+    value: z.string(),
+    label: z.string(),
+    icon: z.custom<React.ReactNode>().optional(),
+    subGestures: z.array(GestureOptionSchema).optional(),
+  }),
 );
 
 export type GestureOption = z.infer<typeof GestureOptionSchema>;
@@ -109,26 +115,6 @@ export const COMMAND_LIST_CLASS =
   "max-h-none overflow-visible hover:cursor-pointer";
 export const COMMAND_ITEM_CLASS =
   "cursor-pointer group px-2 py-1 rounded-md relative hover:cursor-pointer";
-
-const LEGACY_GESTURE_TYPE_MAP: Record<string, string> = {
-  Tap: GESTURE_TYPES.TAP,
-  "Double tap": GESTURE_TYPES.DOUBLE_TAP,
-  "Finger Swipe": GESTURE_GROUP_TYPES.SWIPE,
-  Typing: GESTURE_TYPES.TYPING,
-  "Touch and hold": GESTURE_TYPES.TOUCH_AND_HOLD,
-  Drag: GESTURE_TYPES.DRAG,
-  "Drag up": GESTURE_TYPES.DRAG,
-  "Drag down": GESTURE_TYPES.DRAG,
-  "Drag left": GESTURE_TYPES.DRAG,
-  "Drag right": GESTURE_TYPES.DRAG,
-  Zoom: GESTURE_GROUP_TYPES.ZOOM,
-  "Zoom in": GESTURE_TYPES.ZOOM_IN,
-  "Zoom out": GESTURE_TYPES.ZOOM_OUT,
-  Rotate: GESTURE_GROUP_TYPES.ROTATE,
-  "Rotate right": GESTURE_TYPES.ROTATE_CW,
-  "Rotate left": GESTURE_TYPES.ROTATE_CCW,
-  Other: GESTURE_TYPES.OTHER,
-};
 
 // ── options ────────────────────────────────────────
 export const gestureOptions: GestureOption[] = [
@@ -249,24 +235,6 @@ export function flattenGestureOptions(
   options: GestureOption[] = gestureOptions,
 ) {
   return options.flatMap((option) => [option, ...(option.subGestures ?? [])]);
-}
-
-export function normalizeGestureType(type: string | null | undefined) {
-  if (!type) return null;
-  const raw = type.trim();
-  if (!raw) return null;
-
-  const allOptions = flattenGestureOptions();
-  const exact = allOptions.find((option) => option.value === raw);
-  if (exact) return exact.value;
-
-  const lower = raw.toLowerCase();
-  const caseInsensitive = allOptions.find(
-    (option) => option.value.toLowerCase() === lower,
-  );
-  if (caseInsensitive) return caseInsensitive.value;
-
-  return LEGACY_GESTURE_TYPE_MAP[lower] ?? null;
 }
 
 export function findGestureOption(type: string | null | undefined) {

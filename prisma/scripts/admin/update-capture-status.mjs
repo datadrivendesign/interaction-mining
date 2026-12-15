@@ -17,6 +17,11 @@
  *   -h, --help              Show this message
  *
  * At least one of --store or --capture-ids is required.
+ *
+ * REVIEWED and APPROVED cannot be targets: the app's Approve buttons set them
+ * together with other data (the pinned reviewer draft; the Trace and review
+ * log), which a bare status change would leave missing. Moving a capture out
+ * of REVIEWED also clears its pinned draft version.
  */
 
 import { existsSync, readdirSync, statSync } from "node:fs";
@@ -27,12 +32,12 @@ import { PrismaClient } from "@prisma/client";
 const { values } = parseArgs({
   args: process.argv.slice(2),
   options: {
-    store:          { type: "string" },
-    "capture-ids":  { type: "string" },
-    "from-status":  { type: "string", default: "PROCESSING" },
-    "to-status":    { type: "string" },
-    "dry-run":      { type: "boolean", default: false },
-    help:           { type: "boolean", short: "h" },
+    store: { type: "string" },
+    "capture-ids": { type: "string" },
+    "from-status": { type: "string", default: "PROCESSING" },
+    "to-status": { type: "string" },
+    "dry-run": { type: "boolean", default: false },
+    help: { type: "boolean", short: "h" },
   },
 });
 
@@ -59,6 +64,54 @@ if (!values["to-status"]) {
   process.exit(1);
 }
 
+// Keep in step with `enum CaptureStatus` in prisma/schema.prisma.
+const CAPTURE_STATUSES = [
+  "CREATED",
+  "PROCESSING",
+  "REVIEWING",
+  "REVIEWED",
+  "ARCHIVED",
+  "APPROVED",
+];
+// Set only by the app, alongside data this script does not write.
+const APP_ONLY_TARGETS = {
+  REVIEWED:
+    "a reviewer's Approve on the review page (it pins the draft version)",
+  APPROVED:
+    "the admin's Approve on the review page (it creates the Trace and the review log)",
+};
+
+for (const flag of ["from-status", "to-status"]) {
+  if (!CAPTURE_STATUSES.includes(values[flag])) {
+    console.error(
+      `Error: --${flag} "${values[flag]}" is not a capture status. Use one of: ${CAPTURE_STATUSES.join(", ")}.`,
+    );
+    process.exit(1);
+  }
+}
+if (APP_ONLY_TARGETS[values["to-status"]]) {
+  console.error(
+    `Error: captures move to ${values["to-status"]} only through ${APP_ONLY_TARGETS[values["to-status"]]}.`,
+  );
+  process.exit(1);
+}
+if (values["from-status"] === values["to-status"]) {
+  console.error("Error: --from-status and --to-status are the same.");
+  process.exit(1);
+}
+
+/** Cluster and database name, without credentials, to tell dev from prod. */
+function describeDatabase(url) {
+  try {
+    const { hostname, pathname } = new URL(url);
+    const cluster = hostname.split(".")[0];
+    const database = pathname.replace(/^\//, "") || "(default)";
+    return `${cluster} / ${database}`;
+  } catch {
+    return "(DATABASE_URL not set or unreadable)";
+  }
+}
+
 function getCaptureIdsFromStore(storeDir) {
   if (!existsSync(storeDir)) return [];
   return readdirSync(storeDir).filter((name) => {
@@ -76,10 +129,14 @@ async function main() {
   const fromStatus = values["from-status"];
   const toStatus = values["to-status"];
   const dryRun = values["dry-run"];
+  console.log(`Database: ${describeDatabase(process.env.DATABASE_URL)}`);
 
   const storeIds = values.store ? getCaptureIdsFromStore(values.store) : [];
   const explicitIds = values["capture-ids"]
-    ? values["capture-ids"].split(",").map((s) => s.trim()).filter(Boolean)
+    ? values["capture-ids"]
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
     : [];
   const ids = [...new Set([...storeIds, ...explicitIds])];
 
@@ -88,7 +145,9 @@ async function main() {
     return;
   }
 
-  console.log(`${ids.length} capture(s) candidate for ${fromStatus} → ${toStatus}`);
+  console.log(
+    `${ids.length} capture(s) candidate for ${fromStatus} → ${toStatus}`,
+  );
 
   if (dryRun) {
     // Show which ones would actually be affected (currently in fromStatus)
@@ -96,18 +155,29 @@ async function main() {
       where: { id: { in: ids }, status: fromStatus },
       select: { id: true },
     });
-    console.log(`(dry-run) ${matching.length} capture(s) currently in ${fromStatus} would be updated.`);
+    console.log(
+      `(dry-run) ${matching.length} capture(s) currently in ${fromStatus} would be updated.`,
+    );
     return;
   }
 
   const result = await prisma.capture.updateMany({
     where: { id: { in: ids }, status: fromStatus },
-    data: { status: toStatus },
+    // A capture leaving REVIEWED is no longer waiting on that reviewer's
+    // draft; the next reviewer Approve pins a new one.
+    data:
+      fromStatus === "REVIEWED"
+        ? { status: toStatus, stagedDraftVersion: null }
+        : { status: toStatus },
   });
 
-  console.log(`Updated ${result.count} capture(s) from ${fromStatus} to ${toStatus}.`);
+  console.log(
+    `Updated ${result.count} capture(s) from ${fromStatus} to ${toStatus}.`,
+  );
   if (result.count < ids.length) {
-    console.log(`(${ids.length - result.count} skipped — already in a different status)`);
+    console.log(
+      `(${ids.length - result.count} skipped — already in a different status)`,
+    );
   }
 }
 
