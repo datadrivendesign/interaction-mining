@@ -1,7 +1,5 @@
 "use server";
 
-import fs from "node:fs";
-import path from "node:path";
 import { Prisma, Role } from "@prisma/client";
 import { isValidObjectId } from "mongoose";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
@@ -9,10 +7,6 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { Platform } from "@/lib/utils";
 import { CrawlTargetKind, isIosTarget, isWebsiteUrl } from "@/lib/crawl-target";
-import {
-  findLocalTraceDir,
-  findStepScreenshotPath,
-} from "@/lib/crawl-trace-files";
 import { s3 } from "@/lib/aws";
 import { ActionPayload } from "./types";
 import { requireAuth } from "../auth/auth";
@@ -447,21 +441,6 @@ export async function getCrawlRequestsForUser(
 }
 
 /**
- * The URL the page loads a step's screenshot from, when the trace is on this
- * machine: a route that streams the file, instead of a base64 data URL that
- * made the page several megabytes.
- */
-function findStepScreenshot(
-  crawlRequestId: string,
-  traceDir: string,
-  stepIndex: number,
-): string | null {
-  return findStepScreenshotPath(traceDir, stepIndex)
-    ? `/api/crawl-requests/${crawlRequestId}/steps/${stepIndex}/screenshot`
-    : null;
-}
-
-/**
  * Attempts to load crawl trace data from S3/MinIO.
  */
 async function loadTraceFromS3(
@@ -510,95 +489,6 @@ async function loadTraceFromS3(
 }
 
 /**
- * dcc-worker writes usability.json next to result.json; older result.json
- * files predate the assessment, so the sidecar is the fallback on disk.
- */
-async function loadUsabilityFromDisk(
-  traceDir: string,
-  embedded: unknown,
-): Promise<CrawlUsability | null> {
-  const fromResult = coerceUsability(embedded);
-  if (fromResult) return fromResult;
-  const sidecar = path.join(traceDir, "usability.json");
-  if (!fs.existsSync(sidecar)) return null;
-  try {
-    const raw = await fs.promises.readFile(sidecar, "utf-8");
-    return coerceUsability(JSON.parse(raw));
-  } catch (err) {
-    console.warn(`Failed to read ${sidecar}:`, err);
-    return null;
-  }
-}
-
-/**
- * Loads crawl trace data from a local directory containing result.json and steps.
- */
-async function loadTraceFromDisk(
-  traceDir: string,
-  crawlRequestId: string,
-): Promise<CrawlTraceData | null> {
-  const resultPath = path.join(traceDir, "result.json");
-  if (!fs.existsSync(resultPath)) return null;
-
-  try {
-    const raw = await fs.promises.readFile(resultPath, "utf-8");
-    const data = JSON.parse(raw);
-
-    const steps: CrawlStep[] = await Promise.all(
-      (data.steps || []).map(
-        async (step: Record<string, unknown>, idx: number) => {
-          const stepNum = typeof step.step === "number" ? step.step : idx;
-          let screenshotUrl: string | null = null;
-
-          if (
-            typeof step.screenshotBase64 === "string" &&
-            step.screenshotBase64
-          ) {
-            screenshotUrl = `data:image/png;base64,${step.screenshotBase64}`;
-          } else if (
-            typeof step.screenshotUrl === "string" &&
-            step.screenshotUrl
-          ) {
-            screenshotUrl = step.screenshotUrl;
-          } else {
-            screenshotUrl = findStepScreenshot(
-              crawlRequestId,
-              traceDir,
-              stepNum,
-            );
-          }
-
-          return {
-            step: stepNum,
-            reason: typeof step.reason === "string" ? step.reason : undefined,
-            reflection:
-              typeof step.reflection === "string" ? step.reflection : undefined,
-            action: (step.action as CrawlStepAction) || { type: "unknown" },
-            latencyMs:
-              typeof step.latencyMs === "number" ? step.latencyMs : undefined,
-            capturedAt:
-              typeof step.capturedAt === "string" ? step.capturedAt : undefined,
-            screenshotUrl,
-          };
-        },
-      ),
-    );
-
-    return {
-      status: typeof data.status === "string" ? data.status : "unknown",
-      error: typeof data.error === "string" ? data.error : null,
-      findings: Array.isArray(data.findings) ? data.findings : [],
-      apps: Array.isArray(data.apps) ? data.apps : [],
-      steps,
-      usability: await loadUsabilityFromDisk(traceDir, data.usability),
-    };
-  } catch (err) {
-    console.error("Failed to parse trace result from disk:", err);
-    return null;
-  }
-}
-
-/**
  * Fetches a crawl request and its associated trace run details.
  * @param crawlRequestId Id of the crawl request to inspect.
  */
@@ -631,19 +521,8 @@ export async function getCrawlTrace(
       return { ok: false, message: "Unauthorized.", data: null };
     }
 
-    // Try S3 first
+    // Traces live in S3; this app never reads the worker's local copy.
     let trace = await loadTraceFromS3(crawlRequestId);
-
-    // If not in S3, check local filesystem
-    if (!trace) {
-      const localDir = await findLocalTraceDir(
-        crawlRequestId,
-        crawlRequest.traceDir,
-      );
-      if (localDir) {
-        trace = await loadTraceFromDisk(localDir, crawlRequestId);
-      }
-    }
 
     // Fallback if no trace file exists yet
     if (!trace) {
