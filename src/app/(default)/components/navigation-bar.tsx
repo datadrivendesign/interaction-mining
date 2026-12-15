@@ -13,6 +13,26 @@ import {
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import LogoSm from "@/public/logo_sm.svg";
 import { isAdmin, isReviewer } from "@/lib/auth/roles";
+import { captureTraceEnabled } from "@/lib/auth/lab-access";
+
+/**
+ * Shown only where the deployment turned Capture Trace on, and only to
+ * signed-in users. The allowlist is checked on the server: a signed-in
+ * non-member who follows the link sees NotAuthorized.
+ */
+function CaptureTraceLink() {
+  const { data: session } = useSession();
+  if (!captureTraceEnabled(process.env.NEXT_PUBLIC_CAPTURE_TRACE) || !session) {
+    return null;
+  }
+  return (
+    <Link href="/capture-trace">
+      <span className="inline-flex items-center text-sm font-medium text-muted-foreground transition-colors duration-150 ease-in-out hover:text-muted-foreground/90">
+        Capture Trace
+      </span>
+    </Link>
+  );
+}
 
 export default function NavigationBar() {
   return (
@@ -35,11 +55,7 @@ export default function NavigationBar() {
               Get Involved
             </span>
           </Link>
-          <Link href="/capture-trace">
-            <span className="inline-flex items-center text-sm font-medium text-muted-foreground transition-colors duration-150 ease-in-out hover:text-muted-foreground/90">
-              Capture Trace
-            </span>
-          </Link>
+          <CaptureTraceLink />
         </div>
         <div className="flex h-full basis-1/2 items-center justify-end gap-4 lg:gap-6">
           <Link href="/archive/rico" target="_blank">

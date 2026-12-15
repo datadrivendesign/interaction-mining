@@ -1,6 +1,6 @@
 "use server";
 
-import { Prisma, Role } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { isValidObjectId } from "mongoose";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { z } from "zod";
@@ -10,6 +10,7 @@ import { CrawlTargetKind, isIosTarget, isWebsiteUrl } from "@/lib/crawl-target";
 import { s3 } from "@/lib/aws";
 import { ActionPayload } from "./types";
 import { requireAuth } from "../auth/auth";
+import { isAdmin, isLabMember, roleDenied } from "@/lib/auth/roles";
 import { checkIfAppExists, saveApp } from "./app";
 import { getAndroidApp } from "./store-scraper";
 
@@ -229,6 +230,9 @@ export async function createCrawlRequest({
   if (!session || !session.user || !session.user.id) {
     return { ok: false, message: "User not authenticated.", data: null };
   }
+  if (!isLabMember(session)) {
+    return roleDenied("Capture Trace is open to lab members only.");
+  }
 
   try {
     const kind = input.targetKind;
@@ -415,6 +419,9 @@ export async function getCrawlRequestsForUser(
   if (!session || !session.user || !session.user.id) {
     return { ok: false, message: "User not authenticated.", data: null };
   }
+  if (!isLabMember(session)) {
+    return roleDenied();
+  }
   if (session.user.id !== userId) {
     return { ok: false, message: "User not authorized.", data: null };
   }
@@ -503,6 +510,10 @@ export async function getCrawlTrace(
   if (!session || !session.user || !session.user.id) {
     return { ok: false, message: "User not authenticated.", data: null };
   }
+  // The viewer page shows NotAuthorized for this exact message.
+  if (!isLabMember(session)) {
+    return { ok: false, message: "Unauthorized.", data: null };
+  }
 
   try {
     const crawlRequest = await prisma.crawlRequest.findUnique({
@@ -514,10 +525,7 @@ export async function getCrawlTrace(
       return { ok: false, message: "Crawl request not found.", data: null };
     }
 
-    if (
-      crawlRequest.userId !== session.user.id &&
-      session.user.role !== Role.ADMIN
-    ) {
+    if (crawlRequest.userId !== session.user.id && !isAdmin(session)) {
       return { ok: false, message: "Unauthorized.", data: null };
     }
 

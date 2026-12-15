@@ -1,6 +1,7 @@
 import { Role } from "@prisma/client";
 import type { Session } from "next-auth";
 import type { ActionPayload } from "@/lib/actions/types";
+import { captureTraceEnabled, emailIsAllowed } from "@/lib/auth/lab-access";
 
 /**
  * Role checks in one place. `Session.user.role` is typed `string`, so a
@@ -27,6 +28,24 @@ export function isAdmin(session: MaybeSession): boolean {
 /** REVIEWER or ADMIN. */
 export function isReviewer(session: MaybeSession): boolean {
   return hasRole(session, Role.REVIEWER, Role.ADMIN);
+}
+
+/**
+ * Capture Trace access: only where the deployment turned it on, and then
+ * admins plus the addresses on CAPTURE_TRACE_ALLOWED_EMAILS. Not a role: a
+ * REVIEWER is not a lab member. Server-side only; the allowlist is not public.
+ */
+export function isLabMember(session: MaybeSession): boolean {
+  if (!captureTraceEnabled(process.env.NEXT_PUBLIC_CAPTURE_TRACE)) {
+    return false;
+  }
+  return (
+    isAdmin(session) ||
+    emailIsAllowed(
+      session?.user?.email,
+      process.env.CAPTURE_TRACE_ALLOWED_EMAILS,
+    )
+  );
 }
 
 /** Failure payload for a role check, so action messages stay uniform. */

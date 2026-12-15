@@ -6,6 +6,7 @@ import { User, CaptureStatus } from "@prisma/client";
 import { Button } from "@/components/ui/button";
 
 import { auth } from "@/lib/auth/auth";
+import { isLabMember } from "@/lib/auth/roles";
 import {
   getCaptureCounts,
   getCapturesPaginated,
@@ -54,7 +55,10 @@ export default async function Page() {
       limit: 10,
       includes: { app: true, task: true },
     }),
-    getCrawlRequestsForUser(user.id),
+    // Capture Trace is lab-only: everyone else gets no crawl card and no query.
+    isLabMember(session)
+      ? getCrawlRequestsForUser(user.id)
+      : Promise.resolve({ ok: true as const, message: "", data: [] }),
   ]);
 
   if (
