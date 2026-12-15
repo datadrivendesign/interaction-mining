@@ -1,6 +1,6 @@
 // lib/crawl-target.ts
 //
-// What a Capture Trace target is, read off the raw input. Mirrors
+// What an agent run's target is, read off the raw input. Mirrors
 // scripts/dcc-worker/target.mjs: the database stores every non-Play-Store
 // request as a URL-type row, so this is how the form, the create action and
 // the viewer tell a website from an iOS app without a schema change.

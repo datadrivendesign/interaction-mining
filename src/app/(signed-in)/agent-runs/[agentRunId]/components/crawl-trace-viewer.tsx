@@ -399,12 +399,10 @@ export function CrawlTraceViewer({
                   <AlertTriangle className="size-8" />
                 </div>
                 <div className="flex flex-col gap-1">
-                  <h2 className="text-lg font-semibold">
-                    Crawl Execution Failed
-                  </h2>
+                  <h2 className="text-lg font-semibold">Agent Run Failed</h2>
                   <p className="text-sm text-muted-foreground">
-                    The automated crawl encountered an error before completing
-                    or capturing interaction steps.
+                    The agent run hit an error before completing or capturing
+                    interaction steps.
                   </p>
                 </div>
                 {(trace?.error || crawlRequest.error) && (
@@ -468,14 +466,14 @@ export function CrawlTraceViewer({
                 <div className="flex flex-col gap-1">
                   <h2 className="text-lg font-semibold">
                     {crawlRequest.status === "DISPATCHED"
-                      ? "Crawl In Progress"
-                      : "Crawl Queued"}
+                      ? "Agent Run In Progress"
+                      : "Agent Run Queued"}
                   </h2>
                   <p className="text-sm text-muted-foreground">
                     {crawlRequest.status === "QUEUED" &&
                     crawlRequest.targetType !== "URL"
-                      ? "Android app targets are not run automatically yet: only websites and iOS apps are handed to the DCC worker. This request stays queued until an Android device worker picks it up."
-                      : "The DCC crawler is actively processing this task. Screenshots, step-by-step reasoning and the usability assessment will appear here as soon as they are available."}
+                      ? "Android app targets are not run automatically yet: only websites and iOS apps are handed to the DCC worker. This run stays queued until an Android device worker picks it up."
+                      : "The agent is working on this task. Screenshots, step-by-step reasoning and the usability assessment will appear here as soon as they are available."}
                   </p>
                 </div>
                 <Button

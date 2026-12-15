@@ -222,7 +222,7 @@ export async function createCrawlRequest({
     targetKind,
   });
   if (!parsedInput.success) {
-    return { ok: false, message: "Invalid crawl request input.", data: null };
+    return { ok: false, message: "Invalid agent run input.", data: null };
   }
   const input = parsedInput.data;
 
@@ -231,7 +231,7 @@ export async function createCrawlRequest({
     return { ok: false, message: "User not authenticated.", data: null };
   }
   if (!isLabMember(session)) {
-    return roleDenied("Capture Trace is open to lab members only.");
+    return roleDenied("Agent runs are open to lab members only.");
   }
 
   try {
@@ -315,14 +315,14 @@ export async function createCrawlRequest({
 
     return {
       ok: true,
-      message: "Crawl request created.",
+      message: "Agent run created.",
       data: { crawlRequestId: crawlRequest.id },
     };
   } catch (error) {
     console.error("Error creating crawl request:", error);
     return {
       ok: false,
-      message: "Failed to create crawl request.",
+      message: "Failed to create agent run.",
       data: null,
     };
   }
@@ -434,14 +434,14 @@ export async function getCrawlRequestsForUser(
     });
     return {
       ok: true,
-      message: "Crawl requests found.",
+      message: "Agent runs found.",
       data: crawlRequests,
     };
   } catch (error) {
     console.error("Error fetching crawl requests:", error);
     return {
       ok: false,
-      message: "Failed to fetch crawl requests.",
+      message: "Failed to fetch agent runs.",
       data: null,
     };
   }
@@ -503,7 +503,7 @@ export async function getCrawlTrace(
   crawlRequestId: string,
 ): Promise<ActionPayload<CrawlTraceResult>> {
   if (!isValidObjectId(crawlRequestId)) {
-    return { ok: false, message: "Invalid crawl request ID.", data: null };
+    return { ok: false, message: "Invalid agent run ID.", data: null };
   }
 
   const session = await requireAuth();
@@ -522,7 +522,7 @@ export async function getCrawlTrace(
     });
 
     if (!crawlRequest) {
-      return { ok: false, message: "Crawl request not found.", data: null };
+      return { ok: false, message: "Agent run not found.", data: null };
     }
 
     if (crawlRequest.userId !== session.user.id && !isAdmin(session)) {
@@ -539,7 +539,7 @@ export async function getCrawlTrace(
         error:
           crawlRequest.error ??
           (crawlRequest.status === "FAILED"
-            ? "Crawl failed before recording steps."
+            ? "The run failed before recording steps."
             : null),
         steps: [],
         findings: [],
@@ -549,7 +549,7 @@ export async function getCrawlTrace(
 
     return {
       ok: true,
-      message: "Crawl trace retrieved.",
+      message: "Agent run trace retrieved.",
       data: {
         crawlRequest,
         trace,
@@ -559,7 +559,7 @@ export async function getCrawlTrace(
     console.error("Error fetching crawl trace:", error);
     return {
       ok: false,
-      message: "Failed to fetch crawl trace.",
+      message: "Failed to fetch agent run trace.",
       data: null,
     };
   }

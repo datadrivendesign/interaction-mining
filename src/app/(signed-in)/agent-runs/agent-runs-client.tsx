@@ -58,7 +58,7 @@ const TARGET_KINDS: Array<{
     label: "Play Store link or package name",
     placeholder:
       "e.g. https://play.google.com/store/apps/details?id=com.whatsapp",
-    hint: "Recorded as a request; Android apps are not run automatically yet.",
+    hint: "Saved as an agent run, but Android apps are not run automatically yet.",
   },
 ];
 
@@ -66,7 +66,7 @@ function isTargetKind(value: string): value is CrawlTargetKind {
   return TARGET_KINDS.some((t) => t.kind === value);
 }
 
-export default function CaptureTraceClient() {
+export default function AgentRunsClient() {
   const [targetKind, setTargetKind] = useState<CrawlTargetKind>(
     CrawlTargetKind.WEBSITE,
   );
@@ -92,13 +92,13 @@ export default function CaptureTraceClient() {
         targetKind,
       });
       if (!result.ok) {
-        toast.error(result.message || "Failed to create crawl request.");
+        toast.error(result.message || "Failed to create the agent run.");
         return;
       }
       setSubmitted(true);
     } catch (err) {
       console.error(err);
-      toast.error("Failed to create crawl request.");
+      toast.error("Failed to create the agent run.");
     } finally {
       setIsSubmitting(false);
     }
@@ -111,10 +111,10 @@ export default function CaptureTraceClient() {
           <CardContent className="flex flex-col items-center gap-4 px-6 py-10 text-center">
             <CheckCircle2 className="size-12 text-green-500" />
             <h1 className="text-2xl font-bold tracking-tight">
-              Trace request submitted
+              Agent run submitted
             </h1>
             <p className="max-w-sm text-muted-foreground">
-              We&apos;ll notify you here once this trace has been collected. You
+              We&apos;ll notify you here once this agent run has finished. You
               can track its status from your dashboard.
             </p>
             <Link href="/dashboard">
@@ -129,18 +129,16 @@ export default function CaptureTraceClient() {
   return (
     <div className="mx-auto mt-10 max-w-2xl space-y-8 p-8">
       <div>
-        <h1 className="text-4xl font-extrabold tracking-tight">
-          Capture Trace
-        </h1>
+        <h1 className="text-4xl font-extrabold tracking-tight">Agent Runs</h1>
         <p className="mt-2 text-muted-foreground">
-          Describe an app or website and a task, and we&apos;ll automatically
-          capture the interaction trace for you.
+          Describe an app or website and a task, and an AI agent will carry out
+          the task and record every step.
         </p>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>Request a capture</CardTitle>
+          <CardTitle>New agent run</CardTitle>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-6">
@@ -206,7 +204,7 @@ export default function CaptureTraceClient() {
 
             <Button type="submit" disabled={!allFilled || isSubmitting}>
               {isSubmitting && <Loader2 className="size-4 animate-spin" />}
-              Submit Request
+              Start Agent Run
             </Button>
           </form>
         </CardContent>

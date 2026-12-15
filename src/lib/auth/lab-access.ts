@@ -1,7 +1,7 @@
 /**
- * Who may use Capture Trace. It is a lab-only prototype: a deployment turns it
- * on with NEXT_PUBLIC_CAPTURE_TRACE=true, and then admins plus the Google
- * addresses in CAPTURE_TRACE_ALLOWED_EMAILS (comma-separated) get in. A
+ * Who may use agent runs. It is a lab-only prototype: a deployment turns it
+ * on with NEXT_PUBLIC_AGENT_RUNS=true, and then admins plus the Google
+ * addresses in AGENT_RUNS_ALLOWED_EMAILS (comma-separated) get in. A
  * deployment that never sets the flag (main, prod) keeps it closed to everyone.
  *
  * Plain functions with no imports, so they run in the browser (the nav bar
@@ -9,8 +9,8 @@
  * them with the admin role is `isLabMember` in roles.ts.
  */
 
-/** True when this deployment has Capture Trace turned on. */
-export function captureTraceEnabled(flag: string | undefined): boolean {
+/** True when this deployment has agent runs turned on. */
+export function agentRunsEnabled(flag: string | undefined): boolean {
   return flag?.trim().toLowerCase() === "true";
 }
 

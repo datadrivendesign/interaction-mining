@@ -7,16 +7,16 @@ import { CrawlTraceViewer } from "./components/crawl-trace-viewer";
 export default async function Page({
   params,
 }: {
-  params: Promise<{ crawlRequestId: string }>;
+  params: Promise<{ agentRunId: string }>;
 }) {
-  const { crawlRequestId } = await params;
+  const { agentRunId } = await params;
 
   const session = await auth();
   if (!session?.user) {
-    redirect(`/sign-in?callbackUrl=/crawl-requests/${crawlRequestId}`);
+    redirect(`/sign-in?callbackUrl=/agent-runs/${agentRunId}`);
   }
 
-  const result = await getCrawlTrace(crawlRequestId);
+  const result = await getCrawlTrace(agentRunId);
 
   if (!result.ok || !result.data) {
     if (result.message === "Unauthorized.") {

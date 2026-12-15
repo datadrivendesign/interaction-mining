@@ -55,7 +55,7 @@ export default async function Page() {
       limit: 10,
       includes: { app: true, task: true },
     }),
-    // Capture Trace is lab-only: everyone else gets no crawl card and no query.
+    // Agent runs are lab-only: everyone else gets no agent-run card and no query.
     isLabMember(session)
       ? getCrawlRequestsForUser(user.id)
       : Promise.resolve({ ok: true as const, message: "", data: [] }),
@@ -93,10 +93,7 @@ export default async function Page() {
       );
     }
     if (!crawlRequestsData.ok) {
-      console.error(
-        "Failed to fetch crawl requests:",
-        crawlRequestsData.message,
-      );
+      console.error("Failed to fetch agent runs:", crawlRequestsData.message);
     }
     notFound();
   }

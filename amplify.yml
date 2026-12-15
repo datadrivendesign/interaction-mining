@@ -8,7 +8,7 @@ frontend:
         - env | grep -e AUTH >> .env.production
         - env | grep -e GOOGLE >> .env.production
         - env | grep -e DATABASE_URL >> .env.production
-        - env | grep -e ^CAPTURE_TRACE_ >> .env.production || true
+        - env | grep -e ^AGENT_RUNS_ >> .env.production || true
         - npm ci --cache .npm --prefer-offline
     build:
       commands:

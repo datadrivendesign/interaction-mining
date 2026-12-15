@@ -1,6 +1,6 @@
-# Onboarding — interaction-mining (feature/capture-trace)
+# Onboarding — interaction-mining (agent-integ-proto)
 
-Get the ODIM Next.js app running locally to help develop the Capture Trace flow.
+Get the ODIM Next.js app running locally to help develop agent runs (an AI agent carries out a task on an app or website and records each step).
 
 ## Prerequisites
 
@@ -13,7 +13,7 @@ Get the ODIM Next.js app running locally to help develop the Capture Trace flow.
    ```bash
    git clone https://github.com/datadrivendesign/interaction-mining.git
    cd interaction-mining
-   git checkout feature/capture-trace
+   git checkout agent-integ-proto
    npm install
    ```
 
@@ -30,7 +30,8 @@ Get the ODIM Next.js app running locally to help develop the Capture Trace flow.
    | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Create your own free Google OAuth client — see [Creating your Google OAuth credentials](#creating-your-google-oauth-credentials) below. |
    | `AUTH_SECRET` | Generate your own — see [Generating your AUTH_SECRET](#generating-your-auth_secret) below. |
    | `AUTH_URL`, `NEXT_PUBLIC_DEPLOYMENT_URL`, `AUTH_TRUST_HOST`, `_AWS_REGION`, `USE_MINIO_STORE` | For local dev: `http://localhost:3000` for both URLs, `AUTH_TRUST_HOST=true`, any region such as `us-east-1` (the S3 client needs one even without AWS), and `USE_MINIO_STORE=false`. |
-   | Everything else (`_AWS_*` storage, CloudFront, `MINIO_ENDPOINT`, `DCC_DISPATCH_URL`, `DCC_AUTH_TOKEN`, `DCC_CALLBACK_BASE_URL`) | Leave empty. Screenshot upload/display won't work without object storage (run `install.sh` for local MinIO if you need it), and crawl requests stay queued without a dispatch URL/token — both are fine for developing the Capture Trace request flow. Only set `DCC_DISPATCH_URL` + `DCC_AUTH_TOKEN` (shared with the dcc-worker) if you're testing the automated crawl dispatch end to end. |
+   | `NEXT_PUBLIC_AGENT_RUNS`, `AGENT_RUNS_ALLOWED_EMAILS` | Set `NEXT_PUBLIC_AGENT_RUNS=true` to turn agent runs on, and put your Google address in `AGENT_RUNS_ALLOWED_EMAILS` (comma-separated; admins get in without it). Restart `npm run dev` after changing them. |
+   | Everything else (`_AWS_*` storage, CloudFront, `MINIO_ENDPOINT`, `DCC_DISPATCH_URL`, `DCC_AUTH_TOKEN`, `DCC_CALLBACK_BASE_URL`) | Leave empty. Screenshot upload/display won't work without object storage (run `install.sh` for local MinIO if you need it), and agent runs stay queued without a dispatch URL/token — both are fine for developing the agent-run request flow. Only set `DCC_DISPATCH_URL` + `DCC_AUTH_TOKEN` (shared with the dcc-worker) if you're testing dispatch to the worker end to end. |
 
 ## Generating your AUTH_SECRET
 
@@ -93,8 +94,8 @@ npm run dev
 
 Then open http://localhost:3000. Sign in with Google, then visit:
 
-- **/capture-trace** — the new Capture Trace request page (this branch)
-- **/dashboard** — includes the new crawl-request list (this branch)
+- **/agent-runs** — the form to start a new agent run (this branch)
+- **/dashboard** — includes your list of agent runs (this branch)
 
 ## Gotchas we already hit
 
@@ -102,12 +103,13 @@ Then open http://localhost:3000. Sign in with Google, then visit:
 - If you see `SCRAM failure: bad auth`, your Atlas username/password is wrong or still deploying — reset it in Atlas Database Access and wait for the "deploying changes" banner to clear.
 - If you change `DATABASE_URL` while `npm run dev` is running, **restart the dev server** — the Prisma client caches the connection string from startup.
 
-## Where the Capture Trace code lives
+## Where the agent-run code lives
 
-- `src/app/(signed-in)/capture-trace/` — request page + client
+- `src/app/(signed-in)/agent-runs/` — request form, and `[agentRunId]/` for one run
 - `src/app/(signed-in)/dashboard/components/crawl-request-list.tsx` — dashboard list
 - `src/app/api/crawl-requests/[crawlRequestId]/complete/route.ts` — completion webhook
 - `src/lib/actions/crawl-request.ts` — server actions
+- `src/lib/auth/lab-access.ts`, `isLabMember` in `src/lib/auth/roles.ts` — lab-only access
 - `prisma/schema.prisma` — CrawlRequest model
 
 Read `AGENTS.md` before making application changes — the repo uses a plan-first protocol for app-behavior changes.

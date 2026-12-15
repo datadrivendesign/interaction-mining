@@ -2,19 +2,19 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
-  captureTraceEnabled,
+  agentRunsEnabled,
   emailIsAllowed,
   parseAllowedEmails,
 } from "./lab-access.ts";
 
-describe("captureTraceEnabled", () => {
+describe("agentRunsEnabled", () => {
   it("is on only for the value true", () => {
-    assert.equal(captureTraceEnabled("true"), true);
-    assert.equal(captureTraceEnabled(" TRUE "), true);
-    assert.equal(captureTraceEnabled(undefined), false);
-    assert.equal(captureTraceEnabled(""), false);
-    assert.equal(captureTraceEnabled("false"), false);
-    assert.equal(captureTraceEnabled("1"), false);
+    assert.equal(agentRunsEnabled("true"), true);
+    assert.equal(agentRunsEnabled(" TRUE "), true);
+    assert.equal(agentRunsEnabled(undefined), false);
+    assert.equal(agentRunsEnabled(""), false);
+    assert.equal(agentRunsEnabled("false"), false);
+    assert.equal(agentRunsEnabled("1"), false);
   });
 });
 

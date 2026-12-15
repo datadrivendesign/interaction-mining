@@ -39,9 +39,9 @@ export function CrawlRequestList({
   return (
     <Card className="mb-6">
       <CardHeader className="px-4 pb-3">
-        <h3 className="font-semibold">Capture Trace Requests</h3>
+        <h3 className="font-semibold">Agent Runs</h3>
         <p className="text-sm text-muted-foreground">
-          Automated crawl requests you&apos;ve submitted
+          Tasks you&apos;ve given the AI agent
         </p>
       </CardHeader>
       <CardContent className="px-4 pt-0">
@@ -54,7 +54,7 @@ export function CrawlRequestList({
             return (
               <Link
                 key={crawlRequest.id}
-                href={`/crawl-requests/${crawlRequest.id}`}
+                href={`/agent-runs/${crawlRequest.id}`}
                 className="group flex cursor-pointer items-center justify-between gap-3 rounded-md border border-neutral-200 px-3 py-2.5 transition-colors hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-900"
               >
                 <div className="min-w-0 flex-1">
