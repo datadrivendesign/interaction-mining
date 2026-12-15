@@ -1,5 +1,6 @@
 import { isRetryable } from "./api.mjs";
 import { targetProblem } from "./target.mjs";
+import { createProgressReporter } from "./progress.mjs";
 
 /**
  * The worker loop: claim a run, keep its lease alive while dcc works, upload
@@ -119,12 +120,13 @@ export async function uploadScreenshots(job, steps, deps) {
  * @param {{agentRunId: string, leaseId: string, targetInput: string, description: string}} job
  * @param {{
  *   api: ReturnType<typeof import("./api.mjs").createWorkerApi>,
- *   runAndAssess: (job: object, opts: {signal: AbortSignal}) => Promise<{status: string, error?: string, traceDir?: string, busy?: boolean, result?: Record<string, unknown>}>,
+ *   runAndAssess: (job: object, opts: {signal: AbortSignal, onTraceDir?: (dir: string) => void, onRunEnd?: () => Promise<void>}) => Promise<{status: string, error?: string, traceDir?: string, busy?: boolean, result?: Record<string, unknown>}>,
  *   ios: boolean,
  *   sleep: (ms: number) => Promise<void>,
  *   log: (line: string) => void,
  *   shutdown?: AbortSignal,
  *   heartbeatMs?: number,
+ *   progressMs?: number,
  * }} deps
  * @returns {Promise<"completed" | "released" | "lease_lost">}
  */
@@ -163,8 +165,20 @@ export async function processJob(job, deps) {
     }
   }, deps.heartbeatMs ?? HEARTBEAT_MS);
 
+  // The steps so far, for the run page, while dcc works.
+  const progress = createProgressReporter({
+    api: deps.api,
+    job,
+    log: deps.log,
+    ...(deps.progressMs !== undefined ? { intervalMs: deps.progressMs } : {}),
+  });
+
   try {
-    const run = await deps.runAndAssess(job, { signal: stop.signal });
+    const run = await deps.runAndAssess(job, {
+      signal: stop.signal,
+      onTraceDir: progress.start,
+      onRunEnd: progress.flush,
+    });
 
     if (leaseLost) {
       deps.log(
@@ -211,6 +225,7 @@ export async function processJob(job, deps) {
     return ok ? "completed" : "lease_lost";
   } finally {
     clearInterval(beat);
+    progress.stop();
     deps.shutdown?.removeEventListener("abort", onShutdown);
   }
 }

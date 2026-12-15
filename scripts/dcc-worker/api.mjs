@@ -130,6 +130,25 @@ export function createWorkerApi(opts) {
       return status === 409 ? null : /** @type {any} */ (body).uploads;
     },
 
+    /**
+     * The steps finished so far, for the run page.
+     * @param {Array<Record<string, unknown>>} steps
+     * @returns {Promise<boolean | null>} false when the lease is lost; null
+     *   when the app has no progress route (an older app).
+     */
+    async progress(agentRunId, leaseId, steps) {
+      try {
+        const { status } = await post(`${agentRunId}/progress`, {
+          leaseId,
+          steps,
+        });
+        return status !== 409;
+      } catch (err) {
+        if (err instanceof WorkerApiError && err.status === 404) return null;
+        throw err;
+      }
+    },
+
     /** @returns {Promise<boolean>} false when the lease is lost. */
     async complete(agentRunId, body) {
       const { status } = await post(`${agentRunId}/complete`, body);

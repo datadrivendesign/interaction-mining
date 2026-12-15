@@ -121,3 +121,30 @@ test("putScreenshot PUTs the PNG to the signed link and never puts the link in e
   assert.equal(err.status, 403);
   assert.ok(!err.message.includes("Signature"));
 });
+
+test("progress sends the steps; 409 is a lost lease, 404 an app without the route", async () => {
+  const { fn, calls } = fakeFetch([
+    { status: 200, body: { steps: 1 } },
+    { status: 409, body: { error: "lost" } },
+    { status: 404, body: { error: "Not found." } },
+    { status: 400, body: { error: "Invalid steps.0.action." } },
+  ]);
+  const api = createWorkerApi({
+    baseUrl: "https://lab.example.org",
+    token: TOKEN,
+    fetchFn: fn,
+  });
+  const steps = [{ step: 0, action: { type: "click" } }];
+  assert.equal(await api.progress("a".repeat(24), "L", steps), true);
+  assert.equal(
+    calls[0].url,
+    `https://lab.example.org/api/agent-runs/worker/${"a".repeat(24)}/progress`,
+  );
+  assert.deepEqual(JSON.parse(calls[0].init.body), { leaseId: "L", steps });
+  assert.equal(await api.progress("a".repeat(24), "L", steps), false);
+  assert.equal(await api.progress("a".repeat(24), "L", steps), null);
+  await assert.rejects(
+    api.progress("a".repeat(24), "L", steps),
+    (err) => err instanceof WorkerApiError && err.status === 400,
+  );
+});

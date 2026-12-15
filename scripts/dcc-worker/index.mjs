@@ -58,8 +58,11 @@ for (const [name, value] of Object.entries({
 // Run the task, then (sequentially — the same Ollama server serves both) judge
 // its usability. A judge failure never fails the job: the run's result is
 // posted as-is and the viewer shows the metrics without the model's reading.
-async function runAndAssess(job, { signal }) {
-  const run = await runTarget(job, signal);
+// onTraceDir/onRunEnd let the loop report steps while dcc runs; the last
+// report goes out before the judge, so the page shows every step meanwhile.
+async function runAndAssess(job, { signal, onTraceDir, onRunEnd }) {
+  const run = await runTarget(job, signal, onTraceDir);
+  await onRunEnd?.();
   console.log(
     `dcc-worker: run ${job.agentRunId} (${job.targetInput}) -> ${run.status}${run.error ? `: ${run.error}` : ""}`,
   );
@@ -89,12 +92,13 @@ async function runAndAssess(job, { signal }) {
 }
 
 // Websites run in a browser on this machine; iOS targets run on the lab phone.
-function runTarget(job, signal) {
+function runTarget(job, signal, onTraceDir) {
   const base = {
     dccCliPath: DCC_CLI_PATH,
     traceRoot: TRACE_ROOT,
     model: DCC_BRAIN_MODEL,
     signal,
+    ...(onTraceDir ? { onTraceDir } : {}),
   };
   if (classifyTarget(job.targetInput)?.kind === "ios") {
     return runIosJob(job, {

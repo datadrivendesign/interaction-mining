@@ -50,6 +50,7 @@ function fakeApi(over = {}) {
       })),
     ),
     putScreenshot: record("putScreenshot", undefined),
+    progress: record("progress", true),
     ...over,
   };
 }
@@ -286,11 +287,35 @@ test("end to end: a real dcc process (faked) runs, uploads and completes; the tr
     const api = fakeApi();
     const outcome = await processJob(
       job,
-      deps(api, (j, { signal }) =>
-        runJob(j, { dccCliPath: fakeDcc, traceRoot, signal }),
+      deps(
+        api,
+        (j, { signal, onTraceDir, onRunEnd }) =>
+          runJob(j, {
+            dccCliPath: fakeDcc,
+            traceRoot,
+            signal,
+            onTraceDir,
+          }).then(async (run) => {
+            await onRunEnd?.();
+            return run;
+          }),
+        { progressMs: 50 },
       ),
     );
     assert.equal(outcome, "completed");
+
+    // Live progress: step 0 alone while dcc was still on step 1, then both,
+    // all before the completion; never the record's private fields.
+    const progress = api.calls.filter((c) => c[0] === "progress");
+    const counts = progress.map(([, , , steps]) => steps.length);
+    assert.ok(counts.includes(1), `progress step counts: ${counts}`);
+    assert.equal(counts.at(-1), 2);
+    assert.ok(
+      api.calls.findIndex((c) => c[0] === "progress") <
+        api.calls.findIndex((c) => c[0] === "complete"),
+    );
+    assert.ok(!JSON.stringify(progress).includes("a private reply"));
+    assert.equal(progress.at(-1)[2], job.leaseId);
 
     const puts = api.calls.filter((c) => c[0] === "putScreenshot");
     assert.equal(puts.length, 2);

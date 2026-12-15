@@ -7,7 +7,9 @@ its own. One run at a time:
 1. **Claim** the oldest queued run and get a lease (2 minutes).
 2. Run `dcc run` against the website or the lab iPhone, sending a
    **heartbeat** every 30 seconds. If the app says the lease is lost, dcc is
-   stopped.
+   stopped. Every 5 seconds, the steps dcc has finished so far go to the app
+   as **progress** (their reasons and actions, not their screenshots), so the
+   run page shows them while the run is going. Progress never fails a run.
 3. Judge the run's usability with the vision model (optional).
 4. **Upload** each step's screenshot to S3 through a presigned link.
 5. **Complete** the run with dcc's verdict and the trace (screenshot keys,

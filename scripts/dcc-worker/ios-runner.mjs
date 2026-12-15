@@ -224,6 +224,7 @@ export async function wdaState(wdaUrl, fetchFn = fetch) {
  *   sleep?: (ms: number) => Promise<void>,
  *   log?: (line: string) => void,
  *   signal?: AbortSignal,
+ *   onTraceDir?: (traceDir: string) => void,
  * }} opts
  * @returns {Promise<{status: string, error?: string, traceDir: string, busy?: boolean, result?: Record<string, unknown>}>}
  */
@@ -474,6 +475,7 @@ export async function runIosJob(job, opts) {
       spawnFn,
       ...(opts.readFileFn !== undefined ? { readFileFn: opts.readFileFn } : {}),
       ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
+      ...(opts.onTraceDir !== undefined ? { onTraceDir: opts.onTraceDir } : {}),
     });
     const appInfo = {
       platform: "ios",

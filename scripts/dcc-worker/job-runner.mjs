@@ -78,6 +78,7 @@ export function buildRunArgs(job, opts, traceDir) {
  *   spawnFn?: typeof spawn,
  *   readFileFn?: typeof readFile,
  *   signal?: AbortSignal,
+ *   onTraceDir?: (traceDir: string) => void,
  * }} opts
  * @returns {Promise<{status: string, error?: string, traceDir: string, result?: Record<string, unknown>}>}
  */
@@ -90,6 +91,8 @@ export async function runJob(job, opts) {
   );
 
   const args = buildRunArgs(job, opts, traceDir);
+  // Lets the caller watch the steps dcc writes there while it runs.
+  opts.onTraceDir?.(traceDir);
 
   await new Promise((resolve) => {
     // An aborted signal (the worker lost its lease or is shutting down) kills
