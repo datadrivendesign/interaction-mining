@@ -5,7 +5,7 @@ Get the ODIM Next.js app running locally to help develop the Capture Trace flow.
 ## Prerequisites
 
 - **Node 22.x** (the repo requires `>=22.13.0 <23`) and npm
-- Access to the shared **MongoDB Atlas** dev cluster (`odim-dev-cluster`) — ask Hajara to add you (see below)
+- Access to the shared **MongoDB Atlas** dev database — ask a lab admin to add you (see below)
 
 ## Setup
 
@@ -26,11 +26,11 @@ Get the ODIM Next.js app running locally to help develop the Capture Trace flow.
 
    | Variable | Where it comes from |
    |---|---|
-   | `DATABASE_URL` | Hajara will send you Atlas database credentials through a secure channel. |
+   | `DATABASE_URL` | A lab admin will send you database credentials through a secure channel. |
    | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Create your own free Google OAuth client — see [Creating your Google OAuth credentials](#creating-your-google-oauth-credentials) below. |
    | `AUTH_SECRET` | Generate your own — see [Generating your AUTH_SECRET](#generating-your-auth_secret) below. |
-   | `AUTH_URL`, `AUTH_TRUST_HOST`, `NEXT_PUBLIC_DEPLOYMENT_URL`, `NEXT_PUBLIC_ENVIRONMENT`, `_AWS_REGION`, `USE_MINIO_STORE` | The defaults already in `.env.example` work as-is for local dev. |
-   | Everything else (`_AWS_*` storage, CloudFront, `MINIO_ENDPOINT`, `DCC_DISPATCH_URL`, `DCC_AUTH_TOKEN`) | Leave empty. Screenshot upload/display won't work without object storage (run `install.sh` for local MinIO if you need it), and crawl requests stay queued without a dispatch URL/token — both are fine for developing the Capture Trace request flow. Only set `DCC_DISPATCH_URL` + `DCC_AUTH_TOKEN` (shared with the dcc-worker, see `scripts/dcc-worker/DEPLOY.md`) if you're testing the automated crawl dispatch end to end. |
+   | `AUTH_URL`, `NEXT_PUBLIC_DEPLOYMENT_URL`, `AUTH_TRUST_HOST`, `_AWS_REGION`, `USE_MINIO_STORE` | For local dev: `http://localhost:3000` for both URLs, `AUTH_TRUST_HOST=true`, any region such as `us-east-1` (the S3 client needs one even without AWS), and `USE_MINIO_STORE=false`. |
+   | Everything else (`_AWS_*` storage, CloudFront, `MINIO_ENDPOINT`, `DCC_DISPATCH_URL`, `DCC_AUTH_TOKEN`, `DCC_CALLBACK_BASE_URL`) | Leave empty. Screenshot upload/display won't work without object storage (run `install.sh` for local MinIO if you need it), and crawl requests stay queued without a dispatch URL/token — both are fine for developing the Capture Trace request flow. Only set `DCC_DISPATCH_URL` + `DCC_AUTH_TOKEN` (shared with the dcc-worker) if you're testing the automated crawl dispatch end to end. |
 
 ## Generating your AUTH_SECRET
 
