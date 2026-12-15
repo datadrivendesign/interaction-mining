@@ -14,15 +14,21 @@ import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import LogoSm from "@/public/logo_sm.svg";
 import { isAdmin, isReviewer } from "@/lib/auth/roles";
 import { agentRunsEnabled } from "@/lib/auth/lab-access";
+import { useAgentRunsAccess } from "@/lib/hooks/agent-runs";
 
 /**
- * Shown only where the deployment turned agent runs on, and only to
- * signed-in users. The allowlist is checked on the server: a signed-in
- * non-member who follows the link sees NotAuthorized.
+ * Shown only where the deployment turned agent runs on, and only to allowed
+ * members. The page stays cacheable: membership is asked of the server after
+ * it loads (a yes/no; the allowlist never reaches the browser). Hidden while
+ * asking and on any failure. The pages and actions check again on their own.
  */
 function AgentRunsLink() {
   const { data: session } = useSession();
-  if (!agentRunsEnabled(process.env.NEXT_PUBLIC_AGENT_RUNS) || !session) {
+  const enabled = agentRunsEnabled(process.env.NEXT_PUBLIC_AGENT_RUNS);
+  const email = session?.user?.email ?? null;
+  const allowed = useAgentRunsAccess(email, enabled);
+
+  if (!allowed) {
     return null;
   }
   return (

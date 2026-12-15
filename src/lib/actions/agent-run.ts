@@ -15,10 +15,23 @@ import {
   resultKey,
 } from "@/lib/agent-runs/worker-protocol";
 import { ActionPayload } from "./types";
-import { requireAuth } from "../auth/auth";
+import { auth, requireAuth } from "../auth/auth";
 import { isAdmin, isLabMember, roleDenied } from "@/lib/auth/roles";
 import { checkIfAppExists, saveApp } from "./app";
 import { getAndroidApp } from "./store-scraper";
+
+/**
+ * Whether the signed-in user may use agent runs, for the navbar link. Only
+ * the yes/no leaves the server, never the allowlist. Signed out, or any
+ * failure, is false; the pages and actions still check on their own.
+ */
+export async function canUseAgentRuns(): Promise<boolean> {
+  try {
+    return isLabMember(await auth());
+  } catch {
+    return false;
+  }
+}
 
 export type AgentRun = Prisma.AgentRunGetPayload<{
   include: { app: true };
