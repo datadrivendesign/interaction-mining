@@ -1,5 +1,5 @@
 /**
- * What a Capture Trace target is, decided from the raw input alone.
+ * What an agent run target is, decided from the raw input alone.
  *
  * The app stores every non-Play-Store request as a URL-type row, so the
  * worker is the only place that tells a website from an iOS app. Three
@@ -47,6 +47,25 @@ const APP_STORE_HOSTS = new Set(["apps.apple.com", "itunes.apple.com"]);
  * @typedef {{kind: "web", input: string, url: string}} WebTarget
  * @typedef {{kind: "ios", input: string, bundleId?: string, trackId?: number}} IosTarget
  */
+
+/**
+ * Why this worker will not run a target, or null when it will. The app
+ * already refuses most bad input; this is the last check before a browser or
+ * the phone acts on it, so private hosts never reach the agent.
+ * @param {unknown} targetInput
+ * @param {boolean} iosEnabled
+ * @returns {string | null}
+ */
+export function targetProblem(targetInput, iosEnabled) {
+  const target = classifyTarget(targetInput);
+  if (target === null) {
+    return "This target cannot be run: use a public website (http or https), an iOS bundle id or an App Store link.";
+  }
+  if (target.kind === "ios" && !iosEnabled) {
+    return "iOS targets are not enabled on this worker.";
+  }
+  return null;
+}
 
 /**
  * @param {unknown} targetInput

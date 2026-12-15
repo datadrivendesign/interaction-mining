@@ -10,7 +10,7 @@ import path from "node:path";
  * The `dcc run` argument list for one job. A web target drives the URL in a
  * browser; an iOS target drives whatever is on the lab phone's screen over
  * WebDriverAgent (the caller launches the app first — see ios-runner.mjs).
- * @param {{crawlRequestId: string, targetInput: string, description: string}} job
+ * @param {{agentRunId: string, targetInput: string, description: string}} job
  * @param {{dccCliPath: string, maxSteps?: number, maxMs?: number, model?: string, target?: RunTarget}} opts
  * @param {string} traceDir
  * @returns {string[]}
@@ -65,9 +65,9 @@ export function buildRunArgs(job, opts, traceDir) {
 }
 
 /**
- * Runs `dcc run` for one crawl request and resolves with its outcome, read
+ * Runs `dcc run` for one agent run and resolves with its outcome, read
  * from the trace directory's result.json once the process exits.
- * @param {{crawlRequestId: string, targetInput: string, description: string}} job
+ * @param {{agentRunId: string, targetInput: string, description: string}} job
  * @param {{
  *   dccCliPath: string,
  *   traceRoot: string,
@@ -77,6 +77,7 @@ export function buildRunArgs(job, opts, traceDir) {
  *   target?: RunTarget,
  *   spawnFn?: typeof spawn,
  *   readFileFn?: typeof readFile,
+ *   signal?: AbortSignal,
  * }} opts
  * @returns {Promise<{status: string, error?: string, traceDir: string, result?: Record<string, unknown>}>}
  */
@@ -85,13 +86,18 @@ export async function runJob(job, opts) {
   const readFileFn = opts.readFileFn ?? readFile;
   const traceDir = path.join(
     opts.traceRoot,
-    `crawl-${job.crawlRequestId}-${Date.now()}`,
+    `run-${job.agentRunId}-${Date.now()}`,
   );
 
   const args = buildRunArgs(job, opts, traceDir);
 
   await new Promise((resolve) => {
-    const child = spawnFn("node", args, { stdio: "inherit" });
+    // An aborted signal (the worker lost its lease or is shutting down) kills
+    // dcc; whatever it wrote so far stays in traceDir.
+    const child = spawnFn("node", args, {
+      stdio: "inherit",
+      ...(opts.signal ? { signal: opts.signal } : {}),
+    });
     child.on("exit", () => resolve());
     child.on("error", () => resolve());
   });

@@ -4,8 +4,8 @@ import { EventEmitter } from "node:events";
 import path from "node:path";
 import { runJob } from "../job-runner.mjs";
 
-const TRACE_DIR_RE = (crawlRequestId) =>
-  new RegExp(`^/traces/crawl-${crawlRequestId}-\\d+$`);
+const TRACE_DIR_RE = (agentRunId) =>
+  new RegExp(`^/traces/run-${agentRunId}-\\d+$`);
 
 function fakeSpawn(exitImmediately = true) {
   const calls = [];
@@ -24,13 +24,13 @@ function fakeSpawn(exitImmediately = true) {
 test("runJob spawns dcc with the expected args and returns the parsed result", async () => {
   const spawnFn = fakeSpawn();
   const readFileFn = async (path) => {
-    assert.match(path, /crawl-req-1-\d+[\\/]result\.json$/);
+    assert.match(path, /run-req-1-\d+[\\/]result\.json$/);
     return JSON.stringify({ status: "success" });
   };
 
   const result = await runJob(
     {
-      crawlRequestId: "req-1",
+      agentRunId: "req-1",
       targetInput: "https://example.com",
       description: "find pricing",
     },
@@ -80,7 +80,7 @@ test("runJob returns status error when result.json is missing", async () => {
 
   const result = await runJob(
     {
-      crawlRequestId: "req-2",
+      agentRunId: "req-2",
       targetInput: "https://example.com",
       description: "...",
     },
@@ -103,7 +103,7 @@ test("runJob returns status error when result.json has no status field", async (
 
   const result = await runJob(
     {
-      crawlRequestId: "req-3",
+      agentRunId: "req-3",
       targetInput: "https://example.com",
       description: "...",
     },
@@ -126,7 +126,7 @@ test("runJob forwards dcc's error field from result.json when present", async ()
 
   const result = await runJob(
     {
-      crawlRequestId: "req-4",
+      agentRunId: "req-4",
       targetInput: "https://example.com",
       description: "...",
     },
@@ -149,7 +149,7 @@ test("runJob omits error field when result.json doesn't include one", async () =
 
   const result = await runJob(
     {
-      crawlRequestId: "req-5",
+      agentRunId: "req-5",
       targetInput: "https://example.com",
       description: "...",
     },
@@ -193,7 +193,7 @@ test("runJob loads screenshot.png as base64 into step.screenshotBase64 and retur
 
   const result = await runJob(
     {
-      crawlRequestId: "req-6",
+      agentRunId: "req-6",
       targetInput: "https://example.com",
       description: "goal",
     },
@@ -233,7 +233,7 @@ test("runJob leaves step.screenshotBase64 undefined when screenshot.png is absen
 
   const result = await runJob(
     {
-      crawlRequestId: "req-7",
+      agentRunId: "req-7",
       targetInput: "https://example.com",
       description: "goal",
     },
@@ -255,7 +255,7 @@ test("buildRunArgs drives the lab phone for an iOS target instead of a browser U
   const { buildRunArgs } = await import("../job-runner.mjs");
   const args = buildRunArgs(
     {
-      crawlRequestId: "req-3",
+      agentRunId: "req-3",
       targetInput: "com.spotify.client",
       description: "play a song",
     },
@@ -264,7 +264,7 @@ test("buildRunArgs drives the lab phone for an iOS target instead of a browser U
       target: { kind: "ios", udid: "UDID-1", wdaUrl: "http://127.0.0.1:8100" },
       maxSteps: 20,
     },
-    "/traces/crawl-req-3-1",
+    "/traces/run-req-3-1",
   );
   assert.deepEqual(args, [
     "/dcc/cli/dist/cli.js",
@@ -280,7 +280,7 @@ test("buildRunArgs drives the lab phone for an iOS target instead of a browser U
     "--model",
     "qwen3.8:27b",
     "--trace-dir",
-    "/traces/crawl-req-3-1",
+    "/traces/run-req-3-1",
     "--max-steps",
     "20",
     "--max-ms",
@@ -295,7 +295,7 @@ test("buildRunArgs names the app to dcc when the iOS target carries one", async 
   const { buildRunArgs } = await import("../job-runner.mjs");
   const args = buildRunArgs(
     {
-      crawlRequestId: "req-4",
+      agentRunId: "req-4",
       targetInput: "com.aljazeera.mobile",
       description: "open sports",
     },
@@ -309,7 +309,7 @@ test("buildRunArgs names the app to dcc when the iOS target carries one", async 
       },
       autoAnswer: 1,
     },
-    "/traces/crawl-req-4-1",
+    "/traces/run-req-4-1",
   );
   const at = (flag) => args[args.indexOf(flag) + 1];
   assert.equal(at("--app"), "com.aljazeera.mobile");

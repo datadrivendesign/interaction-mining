@@ -2,14 +2,15 @@ import { runJob } from "./job-runner.mjs";
 import { runIosJob } from "./ios-runner.mjs";
 import { classifyTarget } from "./target.mjs";
 import { assessUsability } from "./usability.mjs";
-import { postCompletion } from "./callback.mjs";
-import { JobQueue } from "./queue.mjs";
-import { createDccWorkerServer } from "./server.mjs";
+import { createWorkerApi } from "./api.mjs";
+import { runWorkerLoop } from "./poll.mjs";
 
-const PORT = Number(process.env.PORT ?? 5050);
+// The app this worker takes runs from (https; http only for localhost) and
+// the token its worker API expects (AGENT_RUNS_WORKER_TOKEN on both sides).
+const AGENT_RUNS_URL = process.env.AGENT_RUNS_URL;
+const AGENT_RUNS_WORKER_TOKEN = process.env.AGENT_RUNS_WORKER_TOKEN;
 const DCC_CLI_PATH = process.env.DCC_CLI_PATH;
-const DCC_AUTH_TOKEN = process.env.DCC_AUTH_TOKEN;
-const CALLBACK_BASE_URL = process.env.CALLBACK_BASE_URL;
+// Every run's trace folder stays here: the lab's local backup copy.
 const TRACE_ROOT =
   process.env.DCC_TRACE_ROOT ?? `${process.env.HOME}/.dcc/traces`;
 // Ollama model tag for the qwen brain; runJob defaults it when unset.
@@ -33,8 +34,8 @@ const DCC_PHONE_LOCK = process.env.DCC_PHONE_LOCK;
 
 for (const [name, value] of Object.entries({
   DCC_CLI_PATH,
-  DCC_AUTH_TOKEN,
-  CALLBACK_BASE_URL,
+  AGENT_RUNS_URL,
+  AGENT_RUNS_WORKER_TOKEN,
 })) {
   if (!value) {
     console.error(`dcc-worker: missing required env var ${name}`);
@@ -42,13 +43,13 @@ for (const [name, value] of Object.entries({
   }
 }
 
-// Run the crawl, then (sequentially — the same Ollama server serves both) judge
+// Run the task, then (sequentially — the same Ollama server serves both) judge
 // its usability. A judge failure never fails the job: the run's result is
 // posted as-is and the viewer shows the metrics without the model's reading.
-async function runAndAssess(job) {
-  const run = await runCrawl(job);
+async function runAndAssess(job, { signal }) {
+  const run = await runTarget(job, signal);
   console.log(
-    `dcc-worker: crawl ${job.crawlRequestId} (${job.targetInput}) -> ${run.status}${run.error ? `: ${run.error}` : ""}`,
+    `dcc-worker: run ${job.agentRunId} (${job.targetInput}) -> ${run.status}${run.error ? `: ${run.error}` : ""}`,
   );
   // The judge reads the target line; name the app rather than its bundle id.
   const app = run.result?.app;
@@ -56,6 +57,8 @@ async function runAndAssess(job) {
     app && typeof app.name === "string"
       ? { ...job, targetInput: `${app.name} (iOS app ${app.bundleId})` }
       : job;
+  // A busy phone or an aborted run is not judged: there is nothing to judge.
+  if (run.busy || signal.aborted) return run;
   let usability = null;
   try {
     usability = await assessUsability(assessJob, run, {
@@ -65,7 +68,7 @@ async function runAndAssess(job) {
     });
   } catch (err) {
     console.error(
-      `dcc-worker: usability assessment failed for ${job.crawlRequestId}`,
+      `dcc-worker: usability assessment failed for ${job.agentRunId}`,
       err,
     );
   }
@@ -74,11 +77,12 @@ async function runAndAssess(job) {
 }
 
 // Websites run in a browser on this machine; iOS targets run on the lab phone.
-function runCrawl(job) {
+function runTarget(job, signal) {
   const base = {
     dccCliPath: DCC_CLI_PATH,
     traceRoot: TRACE_ROOT,
     model: DCC_BRAIN_MODEL,
+    signal,
   };
   if (classifyTarget(job.targetInput)?.kind === "ios") {
     return runIosJob(job, {
@@ -92,29 +96,51 @@ function runCrawl(job) {
   return runJob(job, base);
 }
 
-const queue = new JobQueue({
-  runJob: runAndAssess,
-  postCompletion: (job, result) =>
-    postCompletion(job, result, {
-      callbackBaseUrl: CALLBACK_BASE_URL,
-      authToken: DCC_AUTH_TOKEN,
-    }),
-  onError: (job, err) => {
-    console.error(`dcc-worker: job ${job.crawlRequestId} failed`, err);
-  },
-});
+// SIGTERM/SIGINT (launchd stopping the service, Ctrl-C): stop dcc, put the
+// current run back in the queue, and exit.
+const shutdown = new AbortController();
+for (const sig of ["SIGTERM", "SIGINT"]) {
+  process.on(sig, () => {
+    console.log(`dcc-worker: ${sig} received; finishing up`);
+    shutdown.abort();
+  });
+}
 
-const server = createDccWorkerServer({
-  authToken: DCC_AUTH_TOKEN,
-  enqueue: (job) => queue.enqueue(job),
-  iosEnabled: Boolean(DCC_IOS_UDID),
-});
+// A sleep that ends early on shutdown, so an idle worker exits at once.
+function sleep(ms) {
+  return new Promise((resolve) => {
+    if (shutdown.signal.aborted) return resolve();
+    const timer = setTimeout(done, ms);
+    function done() {
+      clearTimeout(timer);
+      shutdown.signal.removeEventListener("abort", done);
+      resolve();
+    }
+    shutdown.signal.addEventListener("abort", done);
+  });
+}
 
-server.listen(PORT, () => {
-  console.log(`dcc-worker listening on :${PORT}`);
-  console.log(
-    DCC_IOS_UDID
-      ? `dcc-worker: iOS targets enabled on device ${DCC_IOS_UDID} (WDA ${DCC_WDA_URL}, auto-install ${DCC_IOS_INSTALL ? "on" : "off"})`
-      : "dcc-worker: iOS targets disabled (set DCC_IOS_UDID to the lab phone's udid to enable them)",
-  );
+const api = createWorkerApi({
+  baseUrl: AGENT_RUNS_URL,
+  token: AGENT_RUNS_WORKER_TOKEN,
 });
+const iosEnabled = Boolean(DCC_IOS_UDID);
+
+console.log(
+  `dcc-worker: taking agent runs from ${new URL(AGENT_RUNS_URL).origin}; traces kept in ${TRACE_ROOT}`,
+);
+console.log(
+  iosEnabled
+    ? `dcc-worker: iOS targets enabled on device ${DCC_IOS_UDID} (WDA ${DCC_WDA_URL}, auto-install ${DCC_IOS_INSTALL ? "on" : "off"})`
+    : "dcc-worker: iOS targets disabled (set DCC_IOS_UDID to the lab phone's udid to enable them)",
+);
+
+await runWorkerLoop({
+  api,
+  runAndAssess,
+  ios: iosEnabled,
+  sleep,
+  log: (line) => console.log(`dcc-worker: ${line}`),
+  shutdown: shutdown.signal,
+});
+console.log("dcc-worker: stopped");

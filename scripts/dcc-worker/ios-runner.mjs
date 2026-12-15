@@ -6,7 +6,7 @@ import { classifyTarget } from "./target.mjs";
 import { runJob } from "./job-runner.mjs";
 
 /**
- * Runs one Capture Trace request against the lab iPhone.
+ * Runs one agent run against the lab iPhone.
  *
  * The phone path is "check, install if needed, launch, run":
  *   1. refuse while the phone is reserved (a lock file, or a benchmark run
@@ -199,7 +199,7 @@ export async function wdaState(wdaUrl, fetchFn = fetch) {
 }
 
 /**
- * @param {{crawlRequestId: string, targetInput: string, description: string}} job
+ * @param {{agentRunId: string, targetInput: string, description: string}} job
  * @param {{
  *   dccCliPath: string,
  *   traceRoot: string,
@@ -219,8 +219,9 @@ export async function wdaState(wdaUrl, fetchFn = fetch) {
  *   fs?: Partial<{mkdir: typeof mkdir, readFile: typeof readFile, writeFile: typeof writeFile, unlink: typeof unlink}>,
  *   sleep?: (ms: number) => Promise<void>,
  *   log?: (line: string) => void,
+ *   signal?: AbortSignal,
  * }} opts
- * @returns {Promise<{status: string, error?: string, traceDir: string, result?: Record<string, unknown>}>}
+ * @returns {Promise<{status: string, error?: string, traceDir: string, busy?: boolean, result?: Record<string, unknown>}>}
  */
 export async function runIosJob(job, opts) {
   const spawnFn = opts.spawnFn ?? spawn;
@@ -238,7 +239,7 @@ export async function runIosJob(job, opts) {
   // needs a non-empty path, so name the one the run would have used.
   const plannedTraceDir = path.join(
     opts.traceRoot,
-    `crawl-${job.crawlRequestId}-${Date.now()}`,
+    `run-${job.agentRunId}-${Date.now()}`,
   );
   const fail = (error) => ({
     status: "error",
@@ -258,10 +259,14 @@ export async function runIosJob(job, opts) {
   // 1. The phone is shared with the benchmark: a lock file (ours or the
   //    benchmark's) or a live benchmark process means "not now".
   const existingLock = await fs.readFile(lockPath, "utf8").catch(() => null);
+  // busy: not the run's fault, so the worker puts it back in the queue.
   if (existingLock !== null)
-    return fail(
-      `the lab phone is reserved (${lastLine(existingLock) || lockPath})`,
-    );
+    return {
+      ...fail(
+        `the lab phone is reserved (${lastLine(existingLock) || lockPath})`,
+      ),
+      busy: true,
+    };
   const bench = await execCapture(
     spawnFn,
     "pgrep",
@@ -269,12 +274,15 @@ export async function runIosJob(job, opts) {
     { timeoutMs: 10_000 },
   );
   if (bench.code === 0)
-    return fail("the lab phone is busy with a benchmark run; try again later");
+    return {
+      ...fail("the lab phone is busy with a benchmark run; try again later"),
+      busy: true,
+    };
 
   await fs.mkdir(path.dirname(lockPath), { recursive: true });
   await fs.writeFile(
     lockPath,
-    `dcc-worker crawl ${job.crawlRequestId} ${new Date().toISOString()}\n`,
+    `dcc-worker run ${job.agentRunId} ${new Date().toISOString()}\n`,
   );
   try {
     // 2. What app is this, and can it be installed unattended?
@@ -334,7 +342,7 @@ export async function runIosJob(job, opts) {
       await fs.mkdir(installDir, { recursive: true });
       const appsFile = path.join(
         installDir,
-        `crawl-${job.crawlRequestId}-${Date.now()}.json`,
+        `run-${job.agentRunId}-${Date.now()}.json`,
       );
       const outFile = `${appsFile.replace(/\.json$/, "")}.install-results.jsonl`;
       await fs.writeFile(
@@ -355,7 +363,7 @@ export async function runIosJob(job, opts) {
         ),
       );
       log(
-        `installing ${app.name} (${app.bundleId}) on the lab phone for crawl ${job.crawlRequestId}`,
+        `installing ${app.name} (${app.bundleId}) on the lab phone for run ${job.agentRunId}`,
       );
       const r = await execCapture(
         spawnFn,
@@ -455,6 +463,7 @@ export async function runIosJob(job, opts) {
       },
       spawnFn,
       ...(opts.readFileFn !== undefined ? { readFileFn: opts.readFileFn } : {}),
+      ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
     });
     const appInfo = {
       platform: "ios",

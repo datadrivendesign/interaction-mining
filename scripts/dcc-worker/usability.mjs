@@ -646,7 +646,7 @@ export async function assessUsability(job, run, opts = {}) {
     );
   } catch (err) {
     console.warn(
-      `dcc-worker: could not write usability.json for ${job.crawlRequestId ?? "job"}:`,
+      `dcc-worker: could not write usability.json for ${job.agentRunId ?? "job"}:`,
       err instanceof Error ? err.message : err,
     );
   }

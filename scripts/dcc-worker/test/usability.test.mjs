@@ -332,7 +332,7 @@ test("assessUsability merges metrics and judge, derives lostness, writes usabili
   });
   const usability = await assessUsability(
     {
-      crawlRequestId: "r1",
+      agentRunId: "r1",
       description: "look up",
       targetInput: "https://a.test/",
     },
@@ -367,7 +367,7 @@ test("assessUsability merges metrics and judge, derives lostness, writes usabili
 test("assessUsability keeps the metrics when the judge fails", async () => {
   const usability = await assessUsability(
     {
-      crawlRequestId: "r1",
+      agentRunId: "r1",
       description: "look up",
       targetInput: "https://a.test/",
     },

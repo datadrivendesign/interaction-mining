@@ -13,7 +13,7 @@ import {
 const UDID = "00008140-TESTUDID";
 const CLI = "/dcc/cli/dist/cli.js";
 const JOB = {
-  crawlRequestId: "req-ios",
+  agentRunId: "req-ios",
   targetInput: "com.spotify.client",
   description: "play a song",
 };
@@ -281,7 +281,7 @@ test("an installed app is launched and run without an install step", async () =>
     "http://127.0.0.1:8100",
   ]);
   assert.ok(run.args.includes("--goal") && run.args.includes("play a song"));
-  assert.match(lockDuringRun, /^dcc-worker crawl req-ios /);
+  assert.match(lockDuringRun, /^dcc-worker run req-ios /);
   assert.equal(fs.files.has("/locks/phone.lock"), false);
 });
 

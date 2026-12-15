@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classifyTarget } from "../target.mjs";
+import { classifyTarget, targetProblem } from "../target.mjs";
 
 test("classifyTarget: a public http(s) URL is a web target", () => {
   assert.deepEqual(classifyTarget("https://example.com/pricing"), {
@@ -52,4 +52,28 @@ test("classifyTarget: store listings, private hosts, other schemes and junk are 
   assert.equal(classifyTarget("find pricing"), null);
   assert.equal(classifyTarget(""), null);
   assert.equal(classifyTarget(undefined), null);
+});
+
+test("targetProblem: websites run; Play Store, private hosts and other schemes never do", () => {
+  assert.equal(targetProblem("https://example.com", false), null);
+  assert.match(
+    targetProblem("https://play.google.com/store/apps/details?id=com.x", true),
+    /cannot be run/,
+  );
+  assert.match(
+    targetProblem("http://192.168.1.10/admin", true),
+    /cannot be run/,
+  );
+  assert.match(targetProblem("http://localhost:3000", true), /cannot be run/);
+  assert.match(targetProblem("file:///etc/passwd", true), /cannot be run/);
+  assert.match(targetProblem("", true), /cannot be run/);
+});
+
+test("targetProblem: iOS targets only on a worker with the phone", () => {
+  assert.match(targetProblem("com.spotify.client", false), /not enabled/);
+  assert.equal(targetProblem("com.spotify.client", true), null);
+  assert.equal(
+    targetProblem("https://apps.apple.com/us/app/x/id324684580", true),
+    null,
+  );
 });
