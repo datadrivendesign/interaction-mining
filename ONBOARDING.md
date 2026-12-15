@@ -31,6 +31,7 @@ Get the ODIM Next.js app running locally to help develop agent runs (an AI agent
    | `AUTH_SECRET` | Generate your own — see [Generating your AUTH_SECRET](#generating-your-auth_secret) below. |
    | `AUTH_URL`, `NEXT_PUBLIC_DEPLOYMENT_URL`, `AUTH_TRUST_HOST`, `_AWS_REGION`, `USE_MINIO_STORE` | For local dev: `http://localhost:3000` for both URLs, `AUTH_TRUST_HOST=true`, any region such as `us-east-1` (the S3 client needs one even without AWS), and `USE_MINIO_STORE=false`. |
    | `NEXT_PUBLIC_AGENT_RUNS`, `AGENT_RUNS_ALLOWED_EMAILS` | Set `NEXT_PUBLIC_AGENT_RUNS=true` to turn agent runs on, and put your Google address in `AGENT_RUNS_ALLOWED_EMAILS` (comma-separated; admins get in without it). Restart `npm run dev` after changing them. |
+   | `AGENT_RUNS_WORKER_TOKEN` | Only if you run a dcc-worker against your local app: any random value of at least 32 characters (`openssl rand -hex 32`), set the same on the worker. Without it the worker API refuses every call. |
    | Everything else (`_AWS_*` storage, CloudFront, `MINIO_ENDPOINT`) | Leave empty. Screenshot upload/display won't work without object storage (run `install.sh` for local MinIO if you need it), and agent runs stay queued until a dcc-worker claims them — both are fine for developing the agent-run request flow. |
 
 ## Generating your AUTH_SECRET
@@ -108,6 +109,8 @@ Then open http://localhost:3000. Sign in with Google, then visit:
 - `src/app/(signed-in)/agent-runs/` — request form, and `[agentRunId]/` for one run
 - `src/app/(signed-in)/dashboard/components/agent-run-list.tsx` — dashboard list
 - `src/lib/actions/agent-run.ts` — server actions
+- `src/app/api/agent-runs/worker/` and `src/lib/agent-runs/` — the API the dcc-worker pulls runs from (claim, heartbeat, release, upload links, complete)
+- `scripts/dcc-worker/` — the worker itself, which runs on the lab Mac; see its README
 - `src/lib/auth/lab-access.ts`, `isLabMember` in `src/lib/auth/roles.ts` — lab-only access
 - `prisma/schema.prisma` — AgentRun model
 
