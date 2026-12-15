@@ -477,6 +477,35 @@ test("WebDriverAgent down or already driving the phone stops the job before touc
     /WebDriverAgent is not reachable at http:\/\/127\.0\.0\.1:8100/,
   );
 
+  // With the profile and log settings, the reason comes from the diagnosis.
+  const seen = [];
+  const diagnosed = await runIosJob(
+    JOB,
+    baseOpts({
+      spawnFn,
+      fetchFn: fakeFetch({ wdaOk: false }),
+      fs: fakeFs(),
+      wdaProfilePath: "/wda/embedded.mobileprovision",
+      wdaLogPath: "/wda/wda.log",
+      diagnoseWda: async (args) => {
+        seen.push(args);
+        return "WebDriverAgent is not running on the lab iPhone: expired";
+      },
+    }),
+  );
+  assert.equal(diagnosed.status, "error");
+  assert.equal(
+    diagnosed.error,
+    "WebDriverAgent is not running on the lab iPhone: expired",
+  );
+  assert.deepEqual(seen, [
+    {
+      wdaUrl: "http://127.0.0.1:8100",
+      profilePath: "/wda/embedded.mobileprovision",
+      logPath: "/wda/wda.log",
+    },
+  ]);
+
   const busy = await runIosJob(
     JOB,
     baseOpts({

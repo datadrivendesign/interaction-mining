@@ -4,6 +4,11 @@ import { classifyTarget } from "./target.mjs";
 import { assessUsability } from "./usability.mjs";
 import { createWorkerApi } from "./api.mjs";
 import { runWorkerLoop } from "./poll.mjs";
+import {
+  expiryNotice,
+  findWdaProfile,
+  readProfileExpiry,
+} from "./wda-health.mjs";
 
 // The app this worker takes runs from (https; http only for localhost) and
 // the token its worker API expects (AGENT_RUNS_WORKER_TOKEN on both sides).
@@ -31,6 +36,13 @@ const DCC_IOS_UDID = process.env.DCC_IOS_UDID;
 const DCC_WDA_URL = process.env.DCC_WDA_URL ?? "http://127.0.0.1:8100";
 const DCC_IOS_INSTALL = process.env.DCC_IOS_INSTALL !== "false";
 const DCC_PHONE_LOCK = process.env.DCC_PHONE_LOCK;
+// What tells a run why WDA is down (see wda-health.mjs): the WDA app's
+// provisioning profile (default: the newest WDA device build in this
+// account's Xcode DerivedData) and the log `dcc wda` writes, if any.
+const DCC_WDA_PROFILE = process.env.DCC_WDA_PROFILE;
+const DCC_WDA_LOG = process.env.DCC_WDA_LOG;
+// How often the worker re-reads the profile to warn the admin before expiry.
+const WDA_EXPIRY_CHECK_MS = 12 * 60 * 60 * 1000;
 
 for (const [name, value] of Object.entries({
   DCC_CLI_PATH,
@@ -90,6 +102,8 @@ function runTarget(job, signal) {
       udid: DCC_IOS_UDID,
       wdaUrl: DCC_WDA_URL,
       install: DCC_IOS_INSTALL,
+      wdaProfilePath,
+      wdaLogPath: DCC_WDA_LOG ?? null,
       ...(DCC_PHONE_LOCK ? { lockPath: DCC_PHONE_LOCK } : {}),
     });
   }
@@ -125,6 +139,9 @@ const api = createWorkerApi({
   token: AGENT_RUNS_WORKER_TOKEN,
 });
 const iosEnabled = Boolean(DCC_IOS_UDID);
+const wdaProfilePath = iosEnabled
+  ? (DCC_WDA_PROFILE ?? (await findWdaProfile(process.env.HOME ?? "")))
+  : null;
 
 console.log(
   `dcc-worker: taking agent runs from ${new URL(AGENT_RUNS_URL).origin}; traces kept in ${TRACE_ROOT}`,
@@ -134,6 +151,29 @@ console.log(
     ? `dcc-worker: iOS targets enabled on device ${DCC_IOS_UDID} (WDA ${DCC_WDA_URL}, auto-install ${DCC_IOS_INSTALL ? "on" : "off"})`
     : "dcc-worker: iOS targets disabled (set DCC_IOS_UDID to the lab phone's udid to enable them)",
 );
+
+if (iosEnabled) {
+  console.log(
+    wdaProfilePath
+      ? `dcc-worker: reading WDA's signature expiry from ${wdaProfilePath}`
+      : "dcc-worker: no WDA profile found (set DCC_WDA_PROFILE); runs cannot be told that WDA's signature expired",
+  );
+  if (!DCC_WDA_LOG)
+    console.log(
+      "dcc-worker: DCC_WDA_LOG unset; runs cannot be told why WDA failed to start",
+    );
+}
+
+// Warn in the log before WDA's signature expires, at start and twice a day.
+async function checkWdaExpiry() {
+  if (!wdaProfilePath) return;
+  const notice = expiryNotice(await readProfileExpiry(wdaProfilePath));
+  if (notice) console.log(`dcc-worker: ${notice}`);
+}
+if (iosEnabled) {
+  await checkWdaExpiry();
+  setInterval(checkWdaExpiry, WDA_EXPIRY_CHECK_MS).unref();
+}
 
 await runWorkerLoop({
   api,

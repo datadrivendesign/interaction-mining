@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { classifyTarget } from "./target.mjs";
 import { runJob } from "./job-runner.mjs";
+import { diagnoseWdaDown } from "./wda-health.mjs";
 
 /**
  * Runs one agent run against the lab iPhone.
@@ -205,6 +206,9 @@ export async function wdaState(wdaUrl, fetchFn = fetch) {
  *   traceRoot: string,
  *   udid?: string,
  *   wdaUrl?: string,
+ *   wdaProfilePath?: string | null,
+ *   wdaLogPath?: string | null,
+ *   diagnoseWda?: typeof diagnoseWdaDown,
  *   install?: boolean,
  *   lockPath?: string,
  *   country?: string,
@@ -295,9 +299,15 @@ export async function runIosJob(job, opts) {
 
     // 3. WebDriverAgent must be up (the admin starts it with `dcc wda`) and idle.
     const wda = await wdaState(wdaUrl, fetchFn);
+    // Down: say why when the profile or the `dcc wda` log can tell.
     if (!wda.reachable) {
+      const diagnose = opts.diagnoseWda ?? diagnoseWdaDown;
       return fail(
-        `WebDriverAgent is not reachable at ${wdaUrl}; it must be started on the lab machine (dcc wda) before iOS requests can run`,
+        await diagnose({
+          wdaUrl,
+          profilePath: opts.wdaProfilePath ?? null,
+          logPath: opts.wdaLogPath ?? null,
+        }),
       );
     }
     if (wda.sessionId !== null) {

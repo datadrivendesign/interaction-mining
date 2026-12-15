@@ -17,6 +17,14 @@ If the phone is busy (the benchmark holds it), the run is **released** back
 to the queue and the worker waits a minute. On SIGTERM or Ctrl-C, dcc is
 stopped and the current run is released.
 
+When WebDriverAgent does not answer, the iOS run fails with the reason if
+the worker can tell: the profile's expiry date first, then the last problem
+in the `dcc wda` log since WDA last started. Otherwise it says WDA is not
+reachable. The worker also logs a warning from 2 days before the signature
+expires (free Apple accounts expire every 7 days), at start and every 12 hours.
+The log patterns are a best guess at Apple's wording until each problem has
+been seen on the lab machine; add the real text to `wda-health.mjs` when it is.
+
 Every run's trace folder stays under `DCC_TRACE_ROOT`: that is the lab's
 local backup copy. The worker never deletes it.
 
@@ -36,6 +44,8 @@ local backup copy. The worker never deletes it.
 | `DCC_WDA_URL` | no | WebDriverAgent. Default `http://127.0.0.1:8100`. |
 | `DCC_IOS_INSTALL` | no | `false` stops the worker installing missing free apps. |
 | `DCC_PHONE_LOCK` | no | Lock file that reserves the phone. Default `~/.dcc/phone.lock`; every worker and the benchmark sharing the phone must use the same file. |
+| `DCC_WDA_PROFILE` | no | WDA's `embedded.mobileprovision`, read for its expiry date. Default: the newest WDA device build in this account's Xcode DerivedData. Another account's build needs this set to a copy the worker can read. |
+| `DCC_WDA_LOG` | no | The file the output of `dcc wda` goes to. When set, a run that finds WDA down says why (an untrusted certificate, an expired signature, Developer Mode off, a locked phone). |
 
 ## Run and test
 
