@@ -48,7 +48,13 @@ const CrawlResultInputSchema = z
   .passthrough();
 
 const CompleteCrawlRequestInputSchema = z.object({
-  status: z.enum(["success", "infeasible", "needs_help", "budget_exhausted", "error"]),
+  status: z.enum([
+    "success",
+    "infeasible",
+    "needs_help",
+    "budget_exhausted",
+    "error",
+  ]),
   error: z.string().optional(),
   traceDir: z.string().min(1),
   result: CrawlResultInputSchema.optional(),
@@ -74,7 +80,9 @@ async function uploadCrawlTraceToS3(
 ) {
   const bucket = process.env._AWS_UPLOAD_BUCKET;
   if (!bucket) {
-    console.warn("Cannot upload crawl trace to S3: _AWS_UPLOAD_BUCKET is not set.");
+    console.warn(
+      "Cannot upload crawl trace to S3: _AWS_UPLOAD_BUCKET is not set.",
+    );
     return;
   }
 
@@ -102,7 +110,10 @@ async function uploadCrawlTraceToS3(
         );
         screenshotUrl = getCrawlFileUrl(stepKey);
       } catch (uploadErr) {
-        console.error(`Failed to upload screenshot for step ${step.step}:`, uploadErr);
+        console.error(
+          `Failed to upload screenshot for step ${step.step}:`,
+          uploadErr,
+        );
       }
     }
 
@@ -130,7 +141,10 @@ async function uploadCrawlTraceToS3(
       }),
     );
   } catch (resultUploadErr) {
-    console.error("Failed to upload sanitized result.json to S3:", resultUploadErr);
+    console.error(
+      "Failed to upload sanitized result.json to S3:",
+      resultUploadErr,
+    );
   }
 }
 
@@ -149,7 +163,8 @@ async function storeCrawlTraceLocally(
     return null;
   }
   const root =
-    process.env.DCC_LOCAL_TRACE_ROOT || path.join(os.homedir(), ".dcc", "traces");
+    process.env.DCC_LOCAL_TRACE_ROOT ||
+    path.join(os.homedir(), ".dcc", "traces");
   const dir = path.join(root, base);
   const steps: Array<Record<string, unknown>> = [];
   for (const step of result.steps ?? []) {
@@ -158,9 +173,16 @@ async function storeCrawlTraceLocally(
       const data = screenshotBase64.includes(",")
         ? screenshotBase64.split(",")[1]
         : screenshotBase64;
-      const stepDir = path.join(dir, "steps", String(step.step).padStart(4, "0"));
+      const stepDir = path.join(
+        dir,
+        "steps",
+        String(step.step).padStart(4, "0"),
+      );
       await mkdir(stepDir, { recursive: true });
-      await writeFile(path.join(stepDir, "screenshot.png"), Buffer.from(data, "base64"));
+      await writeFile(
+        path.join(stepDir, "screenshot.png"),
+        Buffer.from(data, "base64"),
+      );
     }
     steps.push(rest);
   }
@@ -199,7 +221,12 @@ export async function POST(
         { status: 400 },
       );
     }
-    const { status: dccStatus, error: dccError, traceDir, result } = parsed.data;
+    const {
+      status: dccStatus,
+      error: dccError,
+      traceDir,
+      result,
+    } = parsed.data;
 
     const crawlRequest = await prisma.crawlRequest.findUnique({
       where: { id: crawlRequestId },
@@ -216,7 +243,10 @@ export async function POST(
         await uploadCrawlTraceToS3(crawlRequestId, result);
       } else {
         const kept = await storeCrawlTraceLocally(traceDir, result);
-        if (kept) console.log(`No upload bucket configured; trace kept locally at ${kept}`);
+        if (kept)
+          console.log(
+            `No upload bucket configured; trace kept locally at ${kept}`,
+          );
       }
     }
 
@@ -274,7 +304,10 @@ export async function POST(
       data: { status: "COMPLETED", captureId: capture.id, traceDir },
     });
 
-    return NextResponse.json({ message: "Capture created", captureId: capture.id });
+    return NextResponse.json({
+      message: "Capture created",
+      captureId: capture.id,
+    });
   } catch (error) {
     console.error("Crawl request completion error:", error);
     return NextResponse.json(

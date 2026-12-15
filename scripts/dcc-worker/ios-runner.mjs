@@ -73,13 +73,18 @@ export function execCapture(spawnFn, cmd, args, opts = {}) {
     child.stderr?.on("data", (chunk) => {
       stderr += chunk;
     });
-    child.on("error", (err) => finish(null, err instanceof Error ? err.message : String(err)));
+    child.on("error", (err) =>
+      finish(null, err instanceof Error ? err.message : String(err)),
+    );
     child.on("exit", (code) => finish(code));
   });
 }
 
 function lastLine(text) {
-  const lines = String(text ?? "").trim().split("\n").filter((l) => l.trim() !== "");
+  const lines = String(text ?? "")
+    .trim()
+    .split("\n")
+    .filter((l) => l.trim() !== "");
   return lines.length > 0 ? lines[lines.length - 1].trim() : "";
 }
 
@@ -111,14 +116,21 @@ export async function lookupStoreApp(target, opts = {}) {
   const json = await res.json();
   const results = Array.isArray(json?.results) ? json.results : [];
   const hit = results.find(
-    (r) => r && typeof r === "object" && typeof r.bundleId === "string" && typeof r.trackId === "number",
+    (r) =>
+      r &&
+      typeof r === "object" &&
+      typeof r.bundleId === "string" &&
+      typeof r.trackId === "number",
   );
   if (!hit) throw new Error(`not found on the App Store: ${target.input}`);
   const size = Number(hit.fileSizeBytes);
   return {
     trackId: hit.trackId,
     bundleId: hit.bundleId,
-    name: typeof hit.trackName === "string" && hit.trackName !== "" ? hit.trackName : hit.bundleId,
+    name:
+      typeof hit.trackName === "string" && hit.trackName !== ""
+        ? hit.trackName
+        : hit.bundleId,
     price: typeof hit.price === "number" ? hit.price : null,
     ...(Number.isFinite(size) && size > 0 ? { fileSizeBytes: size } : {}),
   };
@@ -151,7 +163,10 @@ export function lastInstallOutcome(text, bundleId) {
     try {
       const row = JSON.parse(line);
       if (row && row.bundleId === bundleId && typeof row.result === "string") {
-        found = { result: row.result, ...(typeof row.detail === "string" ? { detail: row.detail } : {}) };
+        found = {
+          result: row.result,
+          ...(typeof row.detail === "string" ? { detail: row.detail } : {}),
+        };
       }
     } catch {
       // not a JSON line; skip
@@ -168,11 +183,16 @@ export function lastInstallOutcome(text, bundleId) {
  */
 export async function wdaState(wdaUrl, fetchFn = fetch) {
   try {
-    const res = await fetchFn(`${wdaUrl}/status`, { signal: AbortSignal.timeout(5_000) });
+    const res = await fetchFn(`${wdaUrl}/status`, {
+      signal: AbortSignal.timeout(5_000),
+    });
     if (!res.ok) return { reachable: false, sessionId: null };
     const json = await res.json();
     const sid = json?.sessionId;
-    return { reachable: true, sessionId: typeof sid === "string" && sid !== "" ? sid : null };
+    return {
+      reachable: true,
+      sessionId: typeof sid === "string" && sid !== "" ? sid : null,
+    };
   } catch {
     return { reachable: false, sessionId: null };
   }
@@ -206,31 +226,56 @@ export async function runIosJob(job, opts) {
   const spawnFn = opts.spawnFn ?? spawn;
   const fetchFn = opts.fetchFn ?? fetch;
   const fs = { mkdir, readFile, writeFile, unlink, ...(opts.fs ?? {}) };
-  const sleep = opts.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const sleep =
+    opts.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   const log = opts.log ?? ((line) => console.log(`dcc-worker: ${line}`));
   const wdaUrl = opts.wdaUrl ?? "http://127.0.0.1:8100";
-  const lockPath = opts.lockPath ?? path.join(os.homedir(), ".dcc", "phone.lock");
+  const lockPath =
+    opts.lockPath ?? path.join(os.homedir(), ".dcc", "phone.lock");
   const country = opts.country ?? "us";
 
   // A failure before `dcc run` has no trace directory; the callback still
   // needs a non-empty path, so name the one the run would have used.
-  const plannedTraceDir = path.join(opts.traceRoot, `crawl-${job.crawlRequestId}-${Date.now()}`);
-  const fail = (error) => ({ status: "error", error, traceDir: plannedTraceDir });
+  const plannedTraceDir = path.join(
+    opts.traceRoot,
+    `crawl-${job.crawlRequestId}-${Date.now()}`,
+  );
+  const fail = (error) => ({
+    status: "error",
+    error,
+    traceDir: plannedTraceDir,
+  });
 
   const target = classifyTarget(job.targetInput);
-  if (target === null || target.kind !== "ios") return fail(`not an iOS target: ${job.targetInput}`);
-  if (!opts.udid) return fail("iOS targets are not enabled on this worker (DCC_IOS_UDID is unset)");
+  if (target === null || target.kind !== "ios")
+    return fail(`not an iOS target: ${job.targetInput}`);
+  if (!opts.udid)
+    return fail(
+      "iOS targets are not enabled on this worker (DCC_IOS_UDID is unset)",
+    );
   const deviceTarget = `ios-device:${opts.udid}`;
 
   // 1. The phone is shared with the benchmark: a lock file (ours or the
   //    benchmark's) or a live benchmark process means "not now".
   const existingLock = await fs.readFile(lockPath, "utf8").catch(() => null);
-  if (existingLock !== null) return fail(`the lab phone is reserved (${lastLine(existingLock) || lockPath})`);
-  const bench = await execCapture(spawnFn, "pgrep", ["-f", BENCHMARK_PROCESS_PATTERN], { timeoutMs: 10_000 });
-  if (bench.code === 0) return fail("the lab phone is busy with a benchmark run; try again later");
+  if (existingLock !== null)
+    return fail(
+      `the lab phone is reserved (${lastLine(existingLock) || lockPath})`,
+    );
+  const bench = await execCapture(
+    spawnFn,
+    "pgrep",
+    ["-f", BENCHMARK_PROCESS_PATTERN],
+    { timeoutMs: 10_000 },
+  );
+  if (bench.code === 0)
+    return fail("the lab phone is busy with a benchmark run; try again later");
 
   await fs.mkdir(path.dirname(lockPath), { recursive: true });
-  await fs.writeFile(lockPath, `dcc-worker crawl ${job.crawlRequestId} ${new Date().toISOString()}\n`);
+  await fs.writeFile(
+    lockPath,
+    `dcc-worker crawl ${job.crawlRequestId} ${new Date().toISOString()}\n`,
+  );
   try {
     // 2. What app is this, and can it be installed unattended?
     let app;
@@ -243,17 +288,27 @@ export async function runIosJob(job, opts) {
     // 3. WebDriverAgent must be up (the admin starts it with `dcc wda`) and idle.
     const wda = await wdaState(wdaUrl, fetchFn);
     if (!wda.reachable) {
-      return fail(`WebDriverAgent is not reachable at ${wdaUrl}; it must be started on the lab machine (dcc wda) before iOS requests can run`);
+      return fail(
+        `WebDriverAgent is not reachable at ${wdaUrl}; it must be started on the lab machine (dcc wda) before iOS requests can run`,
+      );
     }
     if (wda.sessionId !== null) {
-      return fail(`another WebDriverAgent session (${wda.sessionId}) is driving the phone (the remote page or a run); try again later`);
+      return fail(
+        `another WebDriverAgent session (${wda.sessionId}) is driving the phone (the remote page or a run); try again later`,
+      );
     }
 
     // 4. Installed? devicectl decides. `--all` keeps Apple's own apps in the
     //    list (dcc hides them by default), so Maps or Safari count as present.
     const listInstalled = async () => {
-      const r = await execCapture(spawnFn, "node", [opts.dccCliPath, "apps", "list", "--target", deviceTarget, "--all"], { timeoutMs: 120_000 });
-      if (r.code !== 0) throw new Error(`could not list the phone's apps: ${failureReason(r)}`);
+      const r = await execCapture(
+        spawnFn,
+        "node",
+        [opts.dccCliPath, "apps", "list", "--target", deviceTarget, "--all"],
+        { timeoutMs: 120_000 },
+      );
+      if (r.code !== 0)
+        throw new Error(`could not list the phone's apps: ${failureReason(r)}`);
       return parseInstalledList(r.stdout);
     };
     let installed;
@@ -266,27 +321,67 @@ export async function runIosJob(job, opts) {
 
     if (!installed.has(app.bundleId)) {
       if (opts.install === false) {
-        return fail(`${app.name} (${app.bundleId}) is not installed on the lab phone and automatic install is off`);
+        return fail(
+          `${app.name} (${app.bundleId}) is not installed on the lab phone and automatic install is off`,
+        );
       }
       if (app.price !== null && app.price > 0) {
-        return fail(`${app.name} (${app.bundleId}) is a paid app; only free apps can be installed automatically`);
+        return fail(
+          `${app.name} (${app.bundleId}) is a paid app; only free apps can be installed automatically`,
+        );
       }
       const installDir = path.join(opts.traceRoot, "installs");
       await fs.mkdir(installDir, { recursive: true });
-      const appsFile = path.join(installDir, `crawl-${job.crawlRequestId}-${Date.now()}.json`);
+      const appsFile = path.join(
+        installDir,
+        `crawl-${job.crawlRequestId}-${Date.now()}.json`,
+      );
       const outFile = `${appsFile.replace(/\.json$/, "")}.install-results.jsonl`;
       await fs.writeFile(
         appsFile,
-        JSON.stringify([{ trackId: app.trackId, bundleId: app.bundleId, name: app.name, ...(app.fileSizeBytes ? { fileSizeBytes: app.fileSizeBytes } : {}) }], null, 2),
+        JSON.stringify(
+          [
+            {
+              trackId: app.trackId,
+              bundleId: app.bundleId,
+              name: app.name,
+              ...(app.fileSizeBytes
+                ? { fileSizeBytes: app.fileSizeBytes }
+                : {}),
+            },
+          ],
+          null,
+          2,
+        ),
       );
-      log(`installing ${app.name} (${app.bundleId}) on the lab phone for crawl ${job.crawlRequestId}`);
+      log(
+        `installing ${app.name} (${app.bundleId}) on the lab phone for crawl ${job.crawlRequestId}`,
+      );
       const r = await execCapture(
         spawnFn,
         "node",
-        [opts.dccCliPath, "apps", "install", "--target", deviceTarget, "--apps", appsFile, "--out", outFile, "--wda-url", wdaUrl, "--no-wait", "--country", country],
+        [
+          opts.dccCliPath,
+          "apps",
+          "install",
+          "--target",
+          deviceTarget,
+          "--apps",
+          appsFile,
+          "--out",
+          outFile,
+          "--wda-url",
+          wdaUrl,
+          "--no-wait",
+          "--country",
+          country,
+        ],
         { timeoutMs: opts.installTimeoutMs ?? 900_000 },
       );
-      const outcome = lastInstallOutcome(await fs.readFile(outFile, "utf8").catch(() => ""), app.bundleId);
+      const outcome = lastInstallOutcome(
+        await fs.readFile(outFile, "utf8").catch(() => ""),
+        app.bundleId,
+      );
       if (outcome === null || !OK_INSTALL.has(outcome.result)) {
         const why = outcome
           ? `${outcome.result}${outcome.detail ? `: ${outcome.detail}` : ""}`
@@ -300,7 +395,9 @@ export async function runIosJob(job, opts) {
         return fail(err instanceof Error ? err.message : String(err));
       }
       if (!again.has(app.bundleId)) {
-        return fail(`the installer reported ${outcome.result} for ${app.bundleId}, but the phone does not list it`);
+        return fail(
+          `the installer reported ${outcome.result} for ${app.bundleId}, but the phone does not list it`,
+        );
       }
       installedByWorker = true;
     }
@@ -313,19 +410,34 @@ export async function runIosJob(job, opts) {
     //    the new pid before iOS has registered it. Al Jazeera, 2026-12-03,
     //    after the phone had sat idle for hours; the same command by hand
     //    seconds later worked. So: a few attempts, a moment apart.
-    const launchArgs = ["devicectl", "device", "process", "launch", "--terminate-existing", "--device", opts.udid, app.bundleId];
+    const launchArgs = [
+      "devicectl",
+      "device",
+      "process",
+      "launch",
+      "--terminate-existing",
+      "--device",
+      opts.udid,
+      app.bundleId,
+    ];
     const attempts = opts.launchAttempts ?? 3;
     let launch;
     for (let attempt = 1; attempt <= attempts; attempt++) {
-      launch = await execCapture(spawnFn, "xcrun", launchArgs, { timeoutMs: 60_000 });
+      launch = await execCapture(spawnFn, "xcrun", launchArgs, {
+        timeoutMs: 60_000,
+      });
       if (launch.code === 0) break;
       if (attempt < attempts) {
-        log(`launch of ${app.bundleId} failed (attempt ${attempt} of ${attempts}): ${failureReason(launch)}; retrying`);
+        log(
+          `launch of ${app.bundleId} failed (attempt ${attempt} of ${attempts}): ${failureReason(launch)}; retrying`,
+        );
         await sleep(opts.launchRetryMs ?? 3_000);
       }
     }
     if (launch.code !== 0) {
-      return fail(`could not launch ${app.bundleId} on the lab phone: ${failureReason(launch)}`);
+      return fail(
+        `could not launch ${app.bundleId} on the lab phone: ${failureReason(launch)}`,
+      );
     }
     await sleep(opts.launchSettleMs ?? 2_000);
 
@@ -335,12 +447,25 @@ export async function runIosJob(job, opts) {
       ...(opts.model !== undefined ? { model: opts.model } : {}),
       ...(opts.maxSteps !== undefined ? { maxSteps: opts.maxSteps } : {}),
       ...(opts.maxMs !== undefined ? { maxMs: opts.maxMs } : {}),
-      target: { kind: "ios", udid: opts.udid, wdaUrl, app: { bundleId: app.bundleId, name: app.name } },
+      target: {
+        kind: "ios",
+        udid: opts.udid,
+        wdaUrl,
+        app: { bundleId: app.bundleId, name: app.name },
+      },
       spawnFn,
       ...(opts.readFileFn !== undefined ? { readFileFn: opts.readFileFn } : {}),
     });
-    const appInfo = { platform: "ios", bundleId: app.bundleId, name: app.name, trackId: app.trackId, installedByWorker };
-    return run.result ? { ...run, result: { ...run.result, app: appInfo } } : { ...run, app: appInfo };
+    const appInfo = {
+      platform: "ios",
+      bundleId: app.bundleId,
+      name: app.name,
+      trackId: app.trackId,
+      installedByWorker,
+    };
+    return run.result
+      ? { ...run, result: { ...run.result, app: appInfo } }
+      : { ...run, app: appInfo };
   } finally {
     await fs.unlink(lockPath).catch(() => undefined);
   }

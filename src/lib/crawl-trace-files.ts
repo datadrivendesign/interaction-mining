@@ -31,9 +31,15 @@ export async function findLocalTraceDir(
   const dccTracesDir = path.join(homeDir, ".dcc", "traces");
   if (fs.existsSync(dccTracesDir)) {
     try {
-      const entries = await fs.promises.readdir(dccTracesDir, { withFileTypes: true });
+      const entries = await fs.promises.readdir(dccTracesDir, {
+        withFileTypes: true,
+      });
       const matches = entries
-        .filter((entry) => entry.isDirectory() && entry.name.startsWith(`crawl-${crawlRequestId}`))
+        .filter(
+          (entry) =>
+            entry.isDirectory() &&
+            entry.name.startsWith(`crawl-${crawlRequestId}`),
+        )
         .map((entry) => path.join(dccTracesDir, entry.name));
 
       if (matches.length > 0) {

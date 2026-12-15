@@ -95,7 +95,11 @@ test("readStepArtifacts keys screens by locator + tree and reads screenshots", a
 
 test("readStepArtifacts prefers the screenshotBase64 already on the step", async () => {
   const steps = STEPS.map((s) => ({ ...s, screenshotBase64: "AAA=" }));
-  const artifacts = await readStepArtifacts("/t", steps, fakeReadFile({ withScreenshots: false }));
+  const artifacts = await readStepArtifacts(
+    "/t",
+    steps,
+    fakeReadFile({ withScreenshots: false }),
+  );
   assert.ok(artifacts.every((a) => a.screenshotBase64 === "AAA="));
 });
 
@@ -135,8 +139,17 @@ test("computeMetrics flags identical consecutive actions and falls back to think
     { step: 1, action: { type: "scroll", direction: "down" }, latencyMs: 100 },
     { step: 2, action: { type: "done", status: "infeasible" }, latencyMs: 100 },
   ];
-  const artifacts = [{ screenKey: "x#1" }, { screenKey: "x#1" }, { screenKey: "x#1" }];
-  const metrics = computeMetrics({ status: "infeasible", steps, artifacts, session: null });
+  const artifacts = [
+    { screenKey: "x#1" },
+    { screenKey: "x#1" },
+    { screenKey: "x#1" },
+  ];
+  const metrics = computeMetrics({
+    status: "infeasible",
+    steps,
+    artifacts,
+    session: null,
+  });
   assert.equal(metrics.repeatedActions, 1);
   assert.equal(metrics.deadActions, 2);
   assert.equal(metrics.durationMs, 300);
@@ -161,7 +174,12 @@ test("selectImageSteps keeps first and last and spreads the rest", () => {
 
 test("buildJudgeInput lists every step, maps images, and marks dead steps", async () => {
   const artifacts = await readStepArtifacts("/t", STEPS, fakeReadFile());
-  const metrics = computeMetrics({ status: "success", steps: STEPS, artifacts, session: null });
+  const metrics = computeMetrics({
+    status: "success",
+    steps: STEPS,
+    artifacts,
+    session: null,
+  });
   const { content, images } = buildJudgeInput({
     task: "look up lewis hamilton",
     target: "https://a.test/",
@@ -174,7 +192,10 @@ test("buildJudgeInput lists every step, maps images, and marks dead steps", asyn
   });
   assert.equal(images.length, 4);
   assert.match(content, /Task: look up lewis hamilton/);
-  assert.match(content, /Step 0 \(image 1\) at https:\/\/a\.test\/: action = type text="lewis" target=#3/);
+  assert.match(
+    content,
+    /Step 0 \(image 1\) at https:\/\/a\.test\/: action = type text="lewis" target=#3/,
+  );
   assert.match(content, /Step 0[^\n]*screen unchanged after/);
   assert.match(content, /Step 1[^\n]*screen changed after/);
   assert.match(content, /Step 3 \(image 4\)[^\n]*done status=success/);
@@ -188,7 +209,13 @@ test("normalizeJudgeOutput clamps, maps heuristics, sorts issues by severity", (
     minimumSteps: 0,
     obstacles: [{ step: 1, kind: "teleport", description: "stalled" }, "junk"],
     issues: [
-      { step: 0, heuristic: "Visibility of system status", severity: 1, problem: "p1", fix: "f1" },
+      {
+        step: 0,
+        heuristic: "Visibility of system status",
+        severity: 1,
+        problem: "p1",
+        fix: "f1",
+      },
       { step: 2, heuristic: "control", severity: 9, problem: "p2", fix: "f2" },
       { heuristic: "nope", severity: "x", problem: "", fix: "" },
     ],
@@ -199,7 +226,9 @@ test("normalizeJudgeOutput clamps, maps heuristics, sorts issues by severity", (
   assert.equal(out.easeOfUse, 7);
   assert.equal(out.minimumScreens, 2);
   assert.equal(out.minimumSteps, 1);
-  assert.deepEqual(out.obstacles, [{ step: 1, kind: "other", description: "stalled" }]);
+  assert.deepEqual(out.obstacles, [
+    { step: 1, kind: "other", description: "stalled" },
+  ]);
   assert.equal(out.issues.length, 2);
   assert.equal(out.issues[0].severity, 4);
   assert.equal(out.issues[0].heuristic, "control");
@@ -216,15 +245,31 @@ test("judgeUsability posts to Ollama with images and parses the JSON reply", asy
       ok: true,
       json: async () => ({
         message: {
-          content: JSON.stringify({ taskCompleted: "partial", easeOfUse: 4, issues: [] }),
+          content: JSON.stringify({
+            taskCompleted: "partial",
+            easeOfUse: 4,
+            issues: [],
+          }),
         },
       }),
     };
   };
   const artifacts = await readStepArtifacts("/t", STEPS, fakeReadFile());
-  const metrics = computeMetrics({ status: "success", steps: STEPS, artifacts, session: null });
+  const metrics = computeMetrics({
+    status: "success",
+    steps: STEPS,
+    artifacts,
+    session: null,
+  });
   const judge = await judgeUsability(
-    { task: "t", status: "success", steps: STEPS, artifacts, metrics, findings: [] },
+    {
+      task: "t",
+      status: "success",
+      steps: STEPS,
+      artifacts,
+      metrics,
+      findings: [],
+    },
     { fetchFn, ollamaUrl: "http://ollama.test:11435/", model: "gemma4:31b" },
   );
   assert.equal(judge.taskCompleted, "partial");
@@ -244,7 +289,12 @@ test("judgeUsability retries once and surfaces the last error", async () => {
     return { ok: false, status: 500 };
   };
   const artifacts = await readStepArtifacts("/t", STEPS, fakeReadFile());
-  const metrics = computeMetrics({ status: "success", steps: STEPS, artifacts, session: null });
+  const metrics = computeMetrics({
+    status: "success",
+    steps: STEPS,
+    artifacts,
+    session: null,
+  });
   await assert.rejects(
     judgeUsability(
       { task: "t", status: "success", steps: STEPS, artifacts, metrics },
@@ -266,15 +316,31 @@ test("assessUsability merges metrics and judge, derives lostness, writes usabili
           easeOfUse: 6,
           minimumScreens: 2,
           minimumSteps: 2,
-          issues: [{ step: 1, heuristic: "feedback", severity: 2, problem: "no spinner", fix: "show one" }],
+          issues: [
+            {
+              step: 1,
+              heuristic: "feedback",
+              severity: 2,
+              problem: "no spinner",
+              fix: "show one",
+            },
+          ],
           summary: "fine",
         }),
       },
     }),
   });
   const usability = await assessUsability(
-    { crawlRequestId: "r1", description: "look up", targetInput: "https://a.test/" },
-    { status: "success", traceDir: "/t", result: { status: "success", steps: STEPS, findings: [] } },
+    {
+      crawlRequestId: "r1",
+      description: "look up",
+      targetInput: "https://a.test/",
+    },
+    {
+      status: "success",
+      traceDir: "/t",
+      result: { status: "success", steps: STEPS, findings: [] },
+    },
     {
       fetchFn,
       readFileFn: fakeReadFile(),
@@ -300,8 +366,16 @@ test("assessUsability merges metrics and judge, derives lostness, writes usabili
 
 test("assessUsability keeps the metrics when the judge fails", async () => {
   const usability = await assessUsability(
-    { crawlRequestId: "r1", description: "look up", targetInput: "https://a.test/" },
-    { status: "budget_exhausted", traceDir: "/t", result: { status: "budget_exhausted", steps: STEPS } },
+    {
+      crawlRequestId: "r1",
+      description: "look up",
+      targetInput: "https://a.test/",
+    },
+    {
+      status: "budget_exhausted",
+      traceDir: "/t",
+      result: { status: "budget_exhausted", steps: STEPS },
+    },
     {
       fetchFn: async () => {
         throw new Error("connection refused");
@@ -319,10 +393,17 @@ test("assessUsability keeps the metrics when the judge fails", async () => {
 
 test("assessUsability returns null when disabled or when there are no steps", async () => {
   const run = { status: "error", traceDir: "/t" };
-  assert.equal(await assessUsability({ description: "x" }, run, { enabled: false }), null);
+  assert.equal(
+    await assessUsability({ description: "x" }, run, { enabled: false }),
+    null,
+  );
   assert.equal(await assessUsability({ description: "x" }, run, {}), null);
   assert.equal(
-    await assessUsability({ description: "x" }, { ...run, result: { status: "error", steps: [] } }, {}),
+    await assessUsability(
+      { description: "x" },
+      { ...run, result: { status: "error", steps: [] } },
+      {},
+    ),
     null,
   );
 });
@@ -338,9 +419,15 @@ for (let i = 0; i < 12; i++) {
   const index = i === 0 ? 17 : i % 2 === 1 ? 10 : 21;
   LOOP_STEPS.push({
     step: i,
-    reason: i === 0 ? "open Topics" : i % 2 === 1 ? "tap Sport" : "back to Topics",
+    reason:
+      i === 0 ? "open Topics" : i % 2 === 1 ? "tap Sport" : "back to Topics",
     action: { type: "click", target: { by: "index", index } },
-    targetLabel: i === 0 ? 'Other "Topics"' : i % 2 === 1 ? 'Button "Sport, Manchester United crisis"' : 'Other "Topics"',
+    targetLabel:
+      i === 0
+        ? 'Other "Topics"'
+        : i % 2 === 1
+          ? 'Button "Sport, Manchester United crisis"'
+          : 'Other "Topics"',
     latencyMs: 1000,
     capturedAt: `2026-12-04T00:4${Math.min(9, i)}:00.000Z`,
   });
@@ -402,7 +489,13 @@ test("buildJudgeInput tells the judge about the loop and what each tap aimed at"
     metrics,
     findings: [],
   });
-  assert.match(content, /Pattern: steps 1–11 went back and forth between the same screens 9 times, repeating click target=#10 \/ click target=#21/);
+  assert.match(
+    content,
+    /Pattern: steps 1–11 went back and forth between the same screens 9 times, repeating click target=#10 \/ click target=#21/,
+  );
   assert.match(content, /Treat it as an agent error/);
-  assert.match(content, /Step 1 \(no image\)[^\n]*aimed at Button "Sport, Manchester United crisis"/);
+  assert.match(
+    content,
+    /Step 1 \(no image\)[^\n]*aimed at Button "Sport, Manchester United crisis"/,
+  );
 });

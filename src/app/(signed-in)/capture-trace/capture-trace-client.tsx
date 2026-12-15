@@ -3,7 +3,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Loader2, CheckCircle2, Globe, Smartphone, TabletSmartphone } from "lucide-react";
+import {
+  Loader2,
+  CheckCircle2,
+  Globe,
+  Smartphone,
+  TabletSmartphone,
+} from "lucide-react";
 
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -41,7 +47,8 @@ const TARGET_KINDS: Array<{
     title: "iOS app",
     icon: Smartphone,
     label: "Bundle id or App Store link",
-    placeholder: "e.g. com.spotify.client or https://apps.apple.com/us/app/id324684580",
+    placeholder:
+      "e.g. com.spotify.client or https://apps.apple.com/us/app/id324684580",
     hint: "Runs on the lab iPhone. If the app is not installed there yet, it is installed from the App Store first (free apps only).",
   },
   {
@@ -49,7 +56,8 @@ const TARGET_KINDS: Array<{
     title: "Android app",
     icon: TabletSmartphone,
     label: "Play Store link or package name",
-    placeholder: "e.g. https://play.google.com/store/apps/details?id=com.whatsapp",
+    placeholder:
+      "e.g. https://play.google.com/store/apps/details?id=com.whatsapp",
     hint: "Recorded as a request; Android apps are not run automatically yet.",
   },
 ];
@@ -59,14 +67,18 @@ function isTargetKind(value: string): value is CrawlTargetKind {
 }
 
 export default function CaptureTraceClient() {
-  const [targetKind, setTargetKind] = useState<CrawlTargetKind>(CrawlTargetKind.WEBSITE);
+  const [targetKind, setTargetKind] = useState<CrawlTargetKind>(
+    CrawlTargetKind.WEBSITE,
+  );
   const [targetInput, setTargetInput] = useState("");
   const [description, setDescription] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
-  const kind = TARGET_KINDS.find((t) => t.kind === targetKind) ?? TARGET_KINDS[0];
-  const allFilled = targetInput.trim().length > 0 && description.trim().length > 0;
+  const kind =
+    TARGET_KINDS.find((t) => t.kind === targetKind) ?? TARGET_KINDS[0];
+  const allFilled =
+    targetInput.trim().length > 0 && description.trim().length > 0;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -74,7 +86,11 @@ export default function CaptureTraceClient() {
 
     setIsSubmitting(true);
     try {
-      const result = await createCrawlRequest({ targetInput, description, targetKind });
+      const result = await createCrawlRequest({
+        targetInput,
+        description,
+        targetKind,
+      });
       if (!result.ok) {
         toast.error(result.message || "Failed to create crawl request.");
         return;
@@ -90,16 +106,16 @@ export default function CaptureTraceClient() {
 
   if (submitted) {
     return (
-      <div className="p-8 max-w-2xl mt-10 mx-auto">
+      <div className="mx-auto mt-10 max-w-2xl p-8">
         <Card>
           <CardContent className="flex flex-col items-center gap-4 px-6 py-10 text-center">
             <CheckCircle2 className="size-12 text-green-500" />
             <h1 className="text-2xl font-bold tracking-tight">
               Trace request submitted
             </h1>
-            <p className="text-muted-foreground max-w-sm">
-              We&apos;ll notify you here once this trace has been collected.
-              You can track its status from your dashboard.
+            <p className="max-w-sm text-muted-foreground">
+              We&apos;ll notify you here once this trace has been collected. You
+              can track its status from your dashboard.
             </p>
             <Link href="/dashboard">
               <Button>Go to Dashboard</Button>
@@ -111,12 +127,12 @@ export default function CaptureTraceClient() {
   }
 
   return (
-    <div className="p-8 max-w-2xl mt-10 mx-auto space-y-8">
+    <div className="mx-auto mt-10 max-w-2xl space-y-8 p-8">
       <div>
         <h1 className="text-4xl font-extrabold tracking-tight">
           Capture Trace
         </h1>
-        <p className="text-muted-foreground mt-2">
+        <p className="mt-2 text-muted-foreground">
           Describe an app or website and a task, and we&apos;ll automatically
           capture the interaction trace for you.
         </p>
@@ -142,7 +158,11 @@ export default function CaptureTraceClient() {
                 aria-label="Kind of target"
               >
                 {TARGET_KINDS.map((t) => (
-                  <ToggleGroupItem key={t.kind} value={t.kind} className="gap-1.5">
+                  <ToggleGroupItem
+                    key={t.kind}
+                    value={t.kind}
+                    className="gap-1.5"
+                  >
                     <t.icon className="size-4" aria-hidden="true" />
                     {t.title}
                   </ToggleGroupItem>
@@ -179,7 +199,7 @@ export default function CaptureTraceClient() {
                 rows={4}
                 disabled={isSubmitting}
               />
-              <p className="text-xs text-muted-foreground text-right">
+              <p className="text-right text-xs text-muted-foreground">
                 {description.length}/{DESCRIPTION_MAX_LENGTH}
               </p>
             </div>

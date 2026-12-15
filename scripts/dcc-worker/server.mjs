@@ -81,7 +81,8 @@ export function createDccWorkerServer(deps) {
         return;
       }
 
-      const { crawlRequestId, targetInput, description, callbackUrl } = payload ?? {};
+      const { crawlRequestId, targetInput, description, callbackUrl } =
+        payload ?? {};
       const isShaped =
         typeof crawlRequestId === "string" &&
         crawlRequestId.length > 0 &&
@@ -101,7 +102,10 @@ export function createDccWorkerServer(deps) {
       // instances (a labmate's shared copy on this machine, a developer's
       // laptop behind a reverse tunnel) can share one worker. Only loopback
       // or private addresses: the worker never calls out to the internet.
-      if (callbackUrl !== undefined && callbackUrlProblem(callbackUrl) !== null) {
+      if (
+        callbackUrl !== undefined &&
+        callbackUrlProblem(callbackUrl) !== null
+      ) {
         res.writeHead(400, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ error: callbackUrlProblem(callbackUrl) }));
         return;

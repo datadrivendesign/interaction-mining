@@ -44,7 +44,9 @@ export function parseAppStoreTrackId(input: string): string | null {
 /** True for an http(s) URL. */
 export function isWebsiteUrl(input: string): boolean {
   const url = parseUrl(input.trim());
-  return url !== null && (url.protocol === "http:" || url.protocol === "https:");
+  return (
+    url !== null && (url.protocol === "http:" || url.protocol === "https:")
+  );
 }
 
 /** True when the input names an iOS app: a bundle id or an App Store link. */

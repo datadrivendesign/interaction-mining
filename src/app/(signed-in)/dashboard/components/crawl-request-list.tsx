@@ -1,5 +1,11 @@
 import Link from "next/link";
-import { Clock, Send, AlertCircle, CheckCircle, ChevronRight } from "lucide-react";
+import {
+  Clock,
+  Send,
+  AlertCircle,
+  CheckCircle,
+  ChevronRight,
+} from "lucide-react";
 import type { CrawlRequestStatus } from "@prisma/client";
 
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
@@ -43,27 +49,28 @@ export function CrawlRequestList({
           {crawlRequests.map((crawlRequest) => {
             const config = crawlStatusConfig[crawlRequest.status];
             const Icon = config.icon;
-            const label = crawlRequest.app?.metadata.name ?? crawlRequest.targetInput;
+            const label =
+              crawlRequest.app?.metadata.name ?? crawlRequest.targetInput;
             return (
               <Link
                 key={crawlRequest.id}
                 href={`/crawl-requests/${crawlRequest.id}`}
-                className="group flex items-center justify-between gap-3 rounded-md border border-neutral-200 dark:border-neutral-800 px-3 py-2.5 transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-900 cursor-pointer"
+                className="group flex cursor-pointer items-center justify-between gap-3 rounded-md border border-neutral-200 px-3 py-2.5 transition-colors hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-900"
               >
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-medium group-hover:text-primary transition-colors">
+                  <div className="group-hover:text-primary truncate text-sm font-medium transition-colors">
                     {label}
                   </div>
                   <div className="truncate text-xs text-muted-foreground">
                     {crawlRequest.description}
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex shrink-0 items-center gap-2">
                   <Badge
                     variant="secondary"
                     className={cn(
                       config.textColor,
-                      "gap-1 flex items-center font-normal",
+                      "flex items-center gap-1 font-normal",
                     )}
                   >
                     <Icon className="size-3" />
@@ -79,4 +86,3 @@ export function CrawlRequestList({
     </Card>
   );
 }
-

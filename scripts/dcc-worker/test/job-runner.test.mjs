@@ -29,8 +29,17 @@ test("runJob spawns dcc with the expected args and returns the parsed result", a
   };
 
   const result = await runJob(
-    { crawlRequestId: "req-1", targetInput: "https://example.com", description: "find pricing" },
-    { dccCliPath: "/dcc/cli/dist/cli.js", traceRoot: "/traces", spawnFn, readFileFn },
+    {
+      crawlRequestId: "req-1",
+      targetInput: "https://example.com",
+      description: "find pricing",
+    },
+    {
+      dccCliPath: "/dcc/cli/dist/cli.js",
+      traceRoot: "/traces",
+      spawnFn,
+      readFileFn,
+    },
   );
 
   assert.equal(result.status, "success");
@@ -41,16 +50,25 @@ test("runJob spawns dcc with the expected args and returns the parsed result", a
   assert.deepEqual(args, [
     "/dcc/cli/dist/cli.js",
     "run",
-    "--target", "web",
-    "--url", "https://example.com",
-    "--goal", "find pricing",
-    "--brain", "qwen",
-    "--model", "qwen3.8:27b",
-    "--trace-dir", result.traceDir,
-    "--max-steps", "12",
-    "--max-ms", "600000",
+    "--target",
+    "web",
+    "--url",
+    "https://example.com",
+    "--goal",
+    "find pricing",
+    "--brain",
+    "qwen",
+    "--model",
+    "qwen3.8:27b",
+    "--trace-dir",
+    result.traceDir,
+    "--max-steps",
+    "12",
+    "--max-ms",
+    "600000",
     "--verify-done",
-    "--auto-answer", "2",
+    "--auto-answer",
+    "2",
   ]);
 });
 
@@ -61,8 +79,17 @@ test("runJob returns status error when result.json is missing", async () => {
   };
 
   const result = await runJob(
-    { crawlRequestId: "req-2", targetInput: "https://example.com", description: "..." },
-    { dccCliPath: "/dcc/cli/dist/cli.js", traceRoot: "/traces", spawnFn, readFileFn },
+    {
+      crawlRequestId: "req-2",
+      targetInput: "https://example.com",
+      description: "...",
+    },
+    {
+      dccCliPath: "/dcc/cli/dist/cli.js",
+      traceRoot: "/traces",
+      spawnFn,
+      readFileFn,
+    },
   );
 
   assert.equal(result.status, "error");
@@ -75,8 +102,17 @@ test("runJob returns status error when result.json has no status field", async (
   const readFileFn = async () => JSON.stringify({ steps: [] });
 
   const result = await runJob(
-    { crawlRequestId: "req-3", targetInput: "https://example.com", description: "..." },
-    { dccCliPath: "/dcc/cli/dist/cli.js", traceRoot: "/traces", spawnFn, readFileFn },
+    {
+      crawlRequestId: "req-3",
+      targetInput: "https://example.com",
+      description: "...",
+    },
+    {
+      dccCliPath: "/dcc/cli/dist/cli.js",
+      traceRoot: "/traces",
+      spawnFn,
+      readFileFn,
+    },
   );
 
   assert.equal(result.status, "error");
@@ -89,8 +125,17 @@ test("runJob forwards dcc's error field from result.json when present", async ()
     JSON.stringify({ status: "error", error: "site blocked automated access" });
 
   const result = await runJob(
-    { crawlRequestId: "req-4", targetInput: "https://example.com", description: "..." },
-    { dccCliPath: "/dcc/cli/dist/cli.js", traceRoot: "/traces", spawnFn, readFileFn },
+    {
+      crawlRequestId: "req-4",
+      targetInput: "https://example.com",
+      description: "...",
+    },
+    {
+      dccCliPath: "/dcc/cli/dist/cli.js",
+      traceRoot: "/traces",
+      spawnFn,
+      readFileFn,
+    },
   );
 
   assert.equal(result.status, "error");
@@ -103,8 +148,17 @@ test("runJob omits error field when result.json doesn't include one", async () =
   const readFileFn = async () => JSON.stringify({ status: "success" });
 
   const result = await runJob(
-    { crawlRequestId: "req-5", targetInput: "https://example.com", description: "..." },
-    { dccCliPath: "/dcc/cli/dist/cli.js", traceRoot: "/traces", spawnFn, readFileFn },
+    {
+      crawlRequestId: "req-5",
+      targetInput: "https://example.com",
+      description: "...",
+    },
+    {
+      dccCliPath: "/dcc/cli/dist/cli.js",
+      traceRoot: "/traces",
+      spawnFn,
+      readFileFn,
+    },
   );
 
   assert.equal(result.status, "success");
@@ -138,15 +192,30 @@ test("runJob loads screenshot.png as base64 into step.screenshotBase64 and retur
   };
 
   const result = await runJob(
-    { crawlRequestId: "req-6", targetInput: "https://example.com", description: "goal" },
-    { dccCliPath: "/dcc/cli/dist/cli.js", traceRoot: "/traces", spawnFn, readFileFn },
+    {
+      crawlRequestId: "req-6",
+      targetInput: "https://example.com",
+      description: "goal",
+    },
+    {
+      dccCliPath: "/dcc/cli/dist/cli.js",
+      traceRoot: "/traces",
+      spawnFn,
+      readFileFn,
+    },
   );
 
   assert.equal(result.status, "success");
   assert.ok(result.result);
   assert.equal(result.result.steps.length, 2);
-  assert.equal(result.result.steps[0].screenshotBase64, fakePng0.toString("base64"));
-  assert.equal(result.result.steps[1].screenshotBase64, fakePng1.toString("base64"));
+  assert.equal(
+    result.result.steps[0].screenshotBase64,
+    fakePng0.toString("base64"),
+  );
+  assert.equal(
+    result.result.steps[1].screenshotBase64,
+    fakePng1.toString("base64"),
+  );
   assert.deepEqual(result.result.findings, ["item 1"]);
 });
 
@@ -163,8 +232,17 @@ test("runJob leaves step.screenshotBase64 undefined when screenshot.png is absen
   };
 
   const result = await runJob(
-    { crawlRequestId: "req-7", targetInput: "https://example.com", description: "goal" },
-    { dccCliPath: "/dcc/cli/dist/cli.js", traceRoot: "/traces", spawnFn, readFileFn },
+    {
+      crawlRequestId: "req-7",
+      targetInput: "https://example.com",
+      description: "goal",
+    },
+    {
+      dccCliPath: "/dcc/cli/dist/cli.js",
+      traceRoot: "/traces",
+      spawnFn,
+      readFileFn,
+    },
   );
 
   assert.equal(result.status, "success");
@@ -173,37 +251,62 @@ test("runJob leaves step.screenshotBase64 undefined when screenshot.png is absen
   assert.equal(result.result.steps[0].screenshotBase64, undefined);
 });
 
-
 test("buildRunArgs drives the lab phone for an iOS target instead of a browser URL", async () => {
   const { buildRunArgs } = await import("../job-runner.mjs");
   const args = buildRunArgs(
-    { crawlRequestId: "req-3", targetInput: "com.spotify.client", description: "play a song" },
-    { dccCliPath: "/dcc/cli/dist/cli.js", target: { kind: "ios", udid: "UDID-1", wdaUrl: "http://127.0.0.1:8100" }, maxSteps: 20 },
+    {
+      crawlRequestId: "req-3",
+      targetInput: "com.spotify.client",
+      description: "play a song",
+    },
+    {
+      dccCliPath: "/dcc/cli/dist/cli.js",
+      target: { kind: "ios", udid: "UDID-1", wdaUrl: "http://127.0.0.1:8100" },
+      maxSteps: 20,
+    },
     "/traces/crawl-req-3-1",
   );
   assert.deepEqual(args, [
     "/dcc/cli/dist/cli.js",
     "run",
-    "--target", "ios-device:UDID-1",
-    "--wda-url", "http://127.0.0.1:8100",
-    "--goal", "play a song",
-    "--brain", "qwen",
-    "--model", "qwen3.8:27b",
-    "--trace-dir", "/traces/crawl-req-3-1",
-    "--max-steps", "20",
-    "--max-ms", "600000",
+    "--target",
+    "ios-device:UDID-1",
+    "--wda-url",
+    "http://127.0.0.1:8100",
+    "--goal",
+    "play a song",
+    "--brain",
+    "qwen",
+    "--model",
+    "qwen3.8:27b",
+    "--trace-dir",
+    "/traces/crawl-req-3-1",
+    "--max-steps",
+    "20",
+    "--max-ms",
+    "600000",
     "--verify-done",
-    "--auto-answer", "2",
+    "--auto-answer",
+    "2",
   ]);
 });
 
 test("buildRunArgs names the app to dcc when the iOS target carries one", async () => {
   const { buildRunArgs } = await import("../job-runner.mjs");
   const args = buildRunArgs(
-    { crawlRequestId: "req-4", targetInput: "com.aljazeera.mobile", description: "open sports" },
+    {
+      crawlRequestId: "req-4",
+      targetInput: "com.aljazeera.mobile",
+      description: "open sports",
+    },
     {
       dccCliPath: "/dcc/cli/dist/cli.js",
-      target: { kind: "ios", udid: "UDID-1", wdaUrl: "http://127.0.0.1:8100", app: { bundleId: "com.aljazeera.mobile", name: "Al Jazeera" } },
+      target: {
+        kind: "ios",
+        udid: "UDID-1",
+        wdaUrl: "http://127.0.0.1:8100",
+        app: { bundleId: "com.aljazeera.mobile", name: "Al Jazeera" },
+      },
       autoAnswer: 1,
     },
     "/traces/crawl-req-4-1",
@@ -213,5 +316,8 @@ test("buildRunArgs names the app to dcc when the iOS target carries one", async 
   assert.equal(at("--app-name"), "Al Jazeera");
   assert.equal(at("--auto-answer"), "1");
   assert.ok(args.includes("--verify-done"));
-  assert.ok(args.indexOf("--app") > args.indexOf("--wda-url") && args.indexOf("--app") < args.indexOf("--goal"));
+  assert.ok(
+    args.indexOf("--app") > args.indexOf("--wda-url") &&
+      args.indexOf("--app") < args.indexOf("--goal"),
+  );
 });

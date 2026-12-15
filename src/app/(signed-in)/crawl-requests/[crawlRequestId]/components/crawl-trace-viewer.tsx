@@ -27,7 +27,12 @@ import {
   FolderSync,
   Gauge,
 } from "lucide-react";
-import type { CrawlRequest, CrawlTraceData, CrawlStep, CrawlStepAction } from "@/lib/actions/crawl-request";
+import type {
+  CrawlRequest,
+  CrawlTraceData,
+  CrawlStep,
+  CrawlStepAction,
+} from "@/lib/actions/crawl-request";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -53,33 +58,39 @@ function getActionConfig(action?: CrawlStepAction) {
     case "type":
       return {
         label: action?.text ? `Type "${action.text}"` : "Type",
-        badgeClass: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20",
+        badgeClass:
+          "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20",
         icon: Keyboard,
       };
     case "click":
       return {
-        label: action?.target?.index !== undefined
-          ? `Click #${action.target.index}`
-          : "Click",
-        badgeClass: "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20",
+        label:
+          action?.target?.index !== undefined
+            ? `Click #${action.target.index}`
+            : "Click",
+        badgeClass:
+          "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20",
         icon: MousePointer,
       };
     case "scroll":
       return {
         label: `Scroll ${action?.direction || ""}`.trim() || "Scroll",
-        badgeClass: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20",
+        badgeClass:
+          "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20",
         icon: ArrowUpDown,
       };
     case "done":
       return {
         label: "Done",
-        badgeClass: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20",
+        badgeClass:
+          "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20",
         icon: CheckCircle2,
       };
     default:
       return {
         label: action?.type || "Action",
-        badgeClass: "bg-neutral-500/10 text-neutral-600 dark:text-neutral-400 border-neutral-500/20",
+        badgeClass:
+          "bg-neutral-500/10 text-neutral-600 dark:text-neutral-400 border-neutral-500/20",
         icon: PlayCircle,
       };
   }
@@ -114,7 +125,10 @@ function formatDuration(
   return "—";
 }
 
-export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps) {
+export function CrawlTraceViewer({
+  crawlRequest,
+  trace,
+}: CrawlTraceViewerProps) {
   const router = useRouter();
   const [activeStepIndex, setActiveStepIndex] = useState(0);
   const [isFullscreenOpen, setIsFullscreenOpen] = useState(false);
@@ -128,7 +142,9 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
   // URL-type rows hold both websites and iOS apps (a bundle id or an App
   // Store link); only a real link gets an anchor.
   const urlTarget =
-    crawlRequest.targetType === "URL" ? describeUrlTarget(crawlRequest.targetInput) : null;
+    crawlRequest.targetType === "URL"
+      ? describeUrlTarget(crawlRequest.targetInput)
+      : null;
   const targetKindLabel = urlTarget ? urlTarget.label : "Android app";
   const targetHref = urlTarget
     ? urlTarget.href
@@ -182,8 +198,14 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
     setTimeout(() => setIsRefreshing(false), 800);
   };
 
-  const durationStr = formatDuration(steps, crawlRequest.createdAt, crawlRequest.updatedAt);
-  const activeActionConfig = activeStep ? getActionConfig(activeStep.action) : null;
+  const durationStr = formatDuration(
+    steps,
+    crawlRequest.createdAt,
+    crawlRequest.updatedAt,
+  );
+  const activeActionConfig = activeStep
+    ? getActionConfig(activeStep.action)
+    : null;
   const ActiveActionIcon = activeActionConfig?.icon;
 
   // Render status badge
@@ -193,9 +215,9 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
         return (
           <Badge
             variant="outline"
-            className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 font-medium px-2.5 py-0.5"
+            className="border-emerald-500/20 bg-emerald-500/10 px-2.5 py-0.5 font-medium text-emerald-600 dark:text-emerald-400"
           >
-            <CheckCircle2 className="size-3.5 mr-1" />
+            <CheckCircle2 className="mr-1 size-3.5" />
             Completed
           </Badge>
         );
@@ -203,9 +225,9 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
         return (
           <Badge
             variant="outline"
-            className="bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20 font-medium px-2.5 py-0.5"
+            className="border-rose-500/20 bg-rose-500/10 px-2.5 py-0.5 font-medium text-rose-600 dark:text-rose-400"
           >
-            <AlertCircle className="size-3.5 mr-1" />
+            <AlertCircle className="mr-1 size-3.5" />
             Failed
           </Badge>
         );
@@ -213,9 +235,9 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
         return (
           <Badge
             variant="outline"
-            className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20 font-medium px-2.5 py-0.5"
+            className="border-amber-500/20 bg-amber-500/10 px-2.5 py-0.5 font-medium text-amber-600 dark:text-amber-400"
           >
-            <Loader2 className="size-3.5 mr-1 animate-spin" />
+            <Loader2 className="mr-1 size-3.5 animate-spin" />
             In Progress
           </Badge>
         );
@@ -223,9 +245,9 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
         return (
           <Badge
             variant="outline"
-            className="bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20 font-medium px-2.5 py-0.5"
+            className="border-sky-500/20 bg-sky-500/10 px-2.5 py-0.5 font-medium text-sky-600 dark:text-sky-400"
           >
-            <Clock className="size-3.5 mr-1" />
+            <Clock className="mr-1 size-3.5" />
             Queued
           </Badge>
         );
@@ -233,20 +255,20 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
   };
 
   return (
-    <div className="container max-w-7xl mx-auto px-4 py-6 flex flex-col gap-6">
+    <div className="container mx-auto flex max-w-7xl flex-col gap-6 px-4 py-6">
       {/* Top Header */}
       <div className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
           <Link
             href="/dashboard"
-            className="inline-flex items-center text-sm font-medium text-muted-foreground hover:text-foreground transition-colors group"
+            className="group inline-flex items-center text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
             <ArrowLeft className="mr-1.5 size-4 transition-transform group-hover:-translate-x-0.5" />
             Back to Dashboard
           </Link>
           <div className="flex items-center gap-2">
             {usability && (
-              <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground cursor-pointer select-none mr-1">
+              <label className="mr-1 flex cursor-pointer items-center gap-2 text-xs font-medium text-muted-foreground select-none">
                 <Gauge className="size-3.5" />
                 Usability
                 <Switch
@@ -263,12 +285,18 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
               disabled={isRefreshing}
               className="h-8 gap-1 text-xs"
             >
-              <RefreshCw className={cn("size-3.5", isRefreshing && "animate-spin")} />
+              <RefreshCw
+                className={cn("size-3.5", isRefreshing && "animate-spin")}
+              />
               Refresh
             </Button>
             {crawlRequest.captureId && (
               <Link href={`/capture/${crawlRequest.captureId}/edit`}>
-                <Button size="sm" variant="secondary" className="h-8 gap-1.5 text-xs">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="h-8 gap-1.5 text-xs"
+                >
                   <FolderSync className="size-3.5" />
                   View Ingested Capture
                 </Button>
@@ -278,44 +306,52 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
         </div>
 
         {/* Header Metadata Card */}
-        <Card className="border-neutral-200 dark:border-neutral-800 bg-card/60 backdrop-blur-xs">
-          <CardHeader className="p-4 sm:p-5 pb-3">
+        <Card className="bg-card/60 border-neutral-200 backdrop-blur-xs dark:border-neutral-800">
+          <CardHeader className="p-4 pb-3 sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="flex flex-col gap-1 min-w-0 flex-1">
-                <div className="flex items-center gap-2 flex-wrap">
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <div className="flex flex-wrap items-center gap-2">
                   {renderStatusBadge()}
-                  <Badge variant="secondary" className="font-normal text-xs">
+                  <Badge variant="secondary" className="text-xs font-normal">
                     {targetKindLabel}
                   </Badge>
                   {durationStr !== "—" && (
-                    <Badge variant="outline" className="text-xs text-muted-foreground gap-1">
+                    <Badge
+                      variant="outline"
+                      className="gap-1 text-xs text-muted-foreground"
+                    >
                       <Timer className="size-3" />
                       {durationStr}
                     </Badge>
                   )}
                   {hasSteps && (
-                    <Badge variant="outline" className="text-xs text-muted-foreground">
+                    <Badge
+                      variant="outline"
+                      className="text-xs text-muted-foreground"
+                    >
                       {steps.length} {steps.length === 1 ? "step" : "steps"}
                     </Badge>
                   )}
                 </div>
-                <h1 className="text-lg sm:text-xl font-bold tracking-tight mt-1 truncate">
+                <h1 className="mt-1 truncate text-lg font-bold tracking-tight sm:text-xl">
                   {crawlRequest.description}
                 </h1>
-                <div className="flex items-center gap-1.5 text-xs sm:text-sm text-muted-foreground">
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground sm:text-sm">
                   <span>Target:</span>
                   {targetHref ? (
                     <a
                       href={targetHref}
                       target="_blank"
                       rel="noreferrer"
-                      className="text-primary hover:underline inline-flex items-center gap-1 font-mono break-all"
+                      className="text-primary inline-flex items-center gap-1 font-mono break-all hover:underline"
                     >
                       {crawlRequest.targetInput}
                       <ExternalLink className="size-3 shrink-0" />
                     </a>
                   ) : (
-                    <span className="font-mono break-all text-foreground">{crawlRequest.targetInput}</span>
+                    <span className="font-mono break-all text-foreground">
+                      {crawlRequest.targetInput}
+                    </span>
                   )}
                 </div>
               </div>
@@ -324,13 +360,13 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
 
           {/* Key Findings Box */}
           {trace?.findings && trace.findings.length > 0 && (
-            <CardContent className="px-4 sm:px-5 pb-4 pt-0">
+            <CardContent className="px-4 pt-0 pb-4 sm:px-5">
               <div className="rounded-md border border-amber-500/20 bg-amber-500/5 p-3 text-xs sm:text-sm">
-                <div className="flex items-center gap-1.5 font-medium text-amber-700 dark:text-amber-400 mb-1.5">
+                <div className="mb-1.5 flex items-center gap-1.5 font-medium text-amber-700 dark:text-amber-400">
                   <Lightbulb className="size-4 shrink-0 text-amber-500" />
                   <span>Agent Findings ({trace.findings.length})</span>
                 </div>
-                <ul className="list-disc list-inside space-y-1 text-muted-foreground pl-1">
+                <ul className="list-inside list-disc space-y-1 pl-1 text-muted-foreground">
                   {trace.findings.map((finding, idx) => (
                     <li key={idx} className="leading-relaxed">
                       {finding}
@@ -355,60 +391,101 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
       {/* Main Content Area */}
       {!hasSteps ? (
         /* Empty / Error State */
-        <Card className="border-neutral-200 dark:border-neutral-800 p-8 sm:p-12 text-center">
-          <div className="max-w-md mx-auto flex flex-col items-center gap-4">
+        <Card className="border-neutral-200 p-8 text-center sm:p-12 dark:border-neutral-800">
+          <div className="mx-auto flex max-w-md flex-col items-center gap-4">
             {crawlRequest.status === "FAILED" || trace?.error ? (
               <>
-                <div className="p-3 rounded-full bg-rose-500/10 border border-rose-500/20 text-rose-500">
+                <div className="rounded-full border border-rose-500/20 bg-rose-500/10 p-3 text-rose-500">
                   <AlertTriangle className="size-8" />
                 </div>
                 <div className="flex flex-col gap-1">
-                  <h2 className="text-lg font-semibold">Crawl Execution Failed</h2>
+                  <h2 className="text-lg font-semibold">
+                    Crawl Execution Failed
+                  </h2>
                   <p className="text-sm text-muted-foreground">
-                    The automated crawl encountered an error before completing or capturing interaction steps.
+                    The automated crawl encountered an error before completing
+                    or capturing interaction steps.
                   </p>
                 </div>
                 {(trace?.error || crawlRequest.error) && (
-                  <div className="w-full text-left p-3 rounded-md bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-xs font-mono text-rose-700 dark:text-rose-300 break-words whitespace-pre-wrap">
+                  <div className="w-full rounded-md border border-rose-200 bg-rose-50 p-3 text-left font-mono text-xs break-words whitespace-pre-wrap text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
                     {trace?.error || crawlRequest.error}
                   </div>
                 )}
-                <div className="text-xs text-muted-foreground text-left bg-muted/40 p-3.5 rounded-md border space-y-1.5 w-full">
-                  <div className="font-medium text-foreground">Troubleshooting Tips:</div>
+                <div className="bg-muted/40 w-full space-y-1.5 rounded-md border p-3.5 text-left text-xs text-muted-foreground">
+                  <div className="font-medium text-foreground">
+                    Troubleshooting Tips:
+                  </div>
                   {targetKindLabel === "iOS app" ? (
                     <>
-                      <div>• The lab iPhone runs one task at a time: a benchmark run, the phone remote page, or another request may be holding it. Wait and submit again.</div>
-                      <div>• WebDriverAgent must be running on the lab machine (the admin starts it with <code className="font-mono">dcc wda</code>).</div>
-                      <div>• Only free App Store apps can be installed automatically; a paid app has to be installed on the phone by hand first.</div>
-                      <div>• Apps that need an account end as &quot;needs help&quot;: the agent never signs in.</div>
-                      <div>• &quot;Stuck in a cycle&quot; means the agent kept alternating between the same screens; the step list shows where, and the Usability panel notes the loop.</div>
+                      <div>
+                        • The lab iPhone runs one task at a time: a benchmark
+                        run, the phone remote page, or another request may be
+                        holding it. Wait and submit again.
+                      </div>
+                      <div>
+                        • WebDriverAgent must be running on the lab machine (the
+                        admin starts it with{" "}
+                        <code className="font-mono">dcc wda</code>).
+                      </div>
+                      <div>
+                        • Only free App Store apps can be installed
+                        automatically; a paid app has to be installed on the
+                        phone by hand first.
+                      </div>
+                      <div>
+                        • Apps that need an account end as &quot;needs
+                        help&quot;: the agent never signs in.
+                      </div>
+                      <div>
+                        • &quot;Stuck in a cycle&quot; means the agent kept
+                        alternating between the same screens; the step list
+                        shows where, and the Usability panel notes the loop.
+                      </div>
                     </>
                   ) : (
                     <>
-                      <div>• Ensure the target URL is accessible without login or bot detection.</div>
-                      <div>• Verify that the DCC worker daemon on D3PO/host is active and reachable.</div>
-                      <div>• Check the requested goal description for clarity.</div>
+                      <div>
+                        • Ensure the target URL is accessible without login or
+                        bot detection.
+                      </div>
+                      <div>
+                        • Verify that the DCC worker daemon on D3PO/host is
+                        active and reachable.
+                      </div>
+                      <div>
+                        • Check the requested goal description for clarity.
+                      </div>
                     </>
                   )}
                 </div>
               </>
             ) : (
               <>
-                <div className="p-3 rounded-full bg-primary/10 border border-primary/20 text-primary">
+                <div className="bg-primary/10 border-primary/20 text-primary rounded-full border p-3">
                   <Loader2 className="size-8 animate-spin" />
                 </div>
                 <div className="flex flex-col gap-1">
                   <h2 className="text-lg font-semibold">
-                    {crawlRequest.status === "DISPATCHED" ? "Crawl In Progress" : "Crawl Queued"}
+                    {crawlRequest.status === "DISPATCHED"
+                      ? "Crawl In Progress"
+                      : "Crawl Queued"}
                   </h2>
                   <p className="text-sm text-muted-foreground">
-                    {crawlRequest.status === "QUEUED" && crawlRequest.targetType !== "URL"
+                    {crawlRequest.status === "QUEUED" &&
+                    crawlRequest.targetType !== "URL"
                       ? "Android app targets are not run automatically yet: only websites and iOS apps are handed to the DCC worker. This request stays queued until an Android device worker picks it up."
                       : "The DCC crawler is actively processing this task. Screenshots, step-by-step reasoning and the usability assessment will appear here as soon as they are available."}
                   </p>
                 </div>
-                <Button onClick={handleRefresh} disabled={isRefreshing} className="gap-2 mt-2">
-                  <RefreshCw className={cn("size-4", isRefreshing && "animate-spin")} />
+                <Button
+                  onClick={handleRefresh}
+                  disabled={isRefreshing}
+                  className="mt-2 gap-2"
+                >
+                  <RefreshCw
+                    className={cn("size-4", isRefreshing && "animate-spin")}
+                  />
                   Check Status
                 </Button>
               </>
@@ -419,8 +496,8 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
         /* Steps View: Split Layout */
         <div className="flex flex-col gap-4">
           {/* Quick Step Pills */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
-            <span className="text-xs font-medium text-muted-foreground shrink-0 mr-1">
+          <div className="flex scrollbar-thin items-center gap-1.5 overflow-x-auto pb-1">
+            <span className="mr-1 shrink-0 text-xs font-medium text-muted-foreground">
               Steps:
             </span>
             {steps.map((s, idx) => {
@@ -433,10 +510,10 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
                   type="button"
                   onClick={() => setActiveStepIndex(idx)}
                   className={cn(
-                    "flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border transition-all shrink-0 cursor-pointer",
+                    "flex shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-all",
                     isSelected
-                      ? "bg-primary text-primary-foreground border-primary shadow-xs scale-105"
-                      : "bg-background text-muted-foreground border-border hover:border-neutral-400 dark:hover:border-neutral-600 hover:text-foreground",
+                      ? "bg-primary text-primary-foreground border-primary scale-105 shadow-xs"
+                      : "border-border bg-background text-muted-foreground hover:border-neutral-400 hover:text-foreground dark:hover:border-neutral-600",
                   )}
                 >
                   <StepIcon className="size-3" />
@@ -446,17 +523,17 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
             })}
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
             {/* Left Panel: Step Navigation Timeline */}
-            <div className="lg:col-span-5 flex flex-col gap-3">
-              <div className="flex items-center justify-between text-xs text-muted-foreground px-1">
-                <span className="font-semibold uppercase tracking-wider">
+            <div className="flex flex-col gap-3 lg:col-span-5">
+              <div className="flex items-center justify-between px-1 text-xs text-muted-foreground">
+                <span className="font-semibold tracking-wider uppercase">
                   Timeline & Thoughts ({steps.length})
                 </span>
                 <span>Select a step to inspect</span>
               </div>
 
-              <div className="flex flex-col gap-3 max-h-[750px] overflow-y-auto pr-1">
+              <div className="flex max-h-[750px] flex-col gap-3 overflow-y-auto pr-1">
                 {steps.map((step, idx) => {
                   const isSelected = idx === activeStepIndex;
                   const actionCfg = getActionConfig(step.action);
@@ -467,15 +544,15 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
                       key={idx}
                       onClick={() => setActiveStepIndex(idx)}
                       className={cn(
-                        "rounded-lg border p-3.5 transition-all cursor-pointer text-left flex flex-col gap-2.5",
+                        "flex cursor-pointer flex-col gap-2.5 rounded-lg border p-3.5 text-left transition-all",
                         isSelected
-                          ? "border-primary bg-primary/5 shadow-xs ring-1 ring-primary/30"
-                          : "border-border bg-card hover:bg-neutral-50 dark:hover:bg-neutral-900/40 hover:border-neutral-300 dark:hover:border-neutral-700",
+                          ? "border-primary bg-primary/5 ring-primary/30 shadow-xs ring-1"
+                          : "border-border bg-card hover:border-neutral-300 hover:bg-neutral-50 dark:hover:border-neutral-700 dark:hover:bg-neutral-900/40",
                       )}
                     >
                       {/* Step Header */}
                       <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
+                        <div className="flex min-w-0 items-center gap-2">
                           <span
                             className={cn(
                               "flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
@@ -489,7 +566,7 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
                           <Badge
                             variant="outline"
                             className={cn(
-                              "gap-1 font-normal text-xs px-2 py-0.5 truncate",
+                              "gap-1 truncate px-2 py-0.5 text-xs font-normal",
                               actionCfg.badgeClass,
                             )}
                           >
@@ -497,16 +574,16 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
                             <span className="truncate">{actionCfg.label}</span>
                           </Badge>
                         </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="flex shrink-0 items-center gap-1.5">
                           {(issueSeverityByStepIndex.get(idx) ?? 0) > 0 && (
                             <Badge
                               variant="outline"
                               title="The usability judge reported an issue at this step"
                               className={cn(
-                                "gap-1 font-normal text-[11px] px-1.5 py-0",
+                                "gap-1 px-1.5 py-0 text-[11px] font-normal",
                                 (issueSeverityByStepIndex.get(idx) ?? 0) >= 3
-                                  ? "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20"
-                                  : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20",
+                                  ? "border-rose-500/20 bg-rose-500/10 text-rose-600 dark:text-rose-400"
+                                  : "border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400",
                               )}
                             >
                               <Gauge className="size-3" />
@@ -514,7 +591,7 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
                             </Badge>
                           )}
                           {step.latencyMs !== undefined && (
-                            <span className="text-[11px] text-muted-foreground font-mono">
+                            <span className="font-mono text-[11px] text-muted-foreground">
                               {(step.latencyMs / 1000).toFixed(1)}s
                             </span>
                           )}
@@ -523,8 +600,8 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
 
                       {/* Reasoning */}
                       {step.reason && (
-                        <div className="text-xs text-foreground/90 leading-relaxed bg-background/60 p-2.5 rounded-md border border-neutral-100 dark:border-neutral-800">
-                          <div className="flex items-center gap-1 font-medium text-[11px] text-blue-600 dark:text-blue-400 mb-1">
+                        <div className="rounded-md border border-neutral-100 bg-background/60 p-2.5 text-xs leading-relaxed text-foreground/90 dark:border-neutral-800">
+                          <div className="mb-1 flex items-center gap-1 text-[11px] font-medium text-blue-600 dark:text-blue-400">
                             <Brain className="size-3" />
                             <span>Reasoning</span>
                           </div>
@@ -534,8 +611,8 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
 
                       {/* Reflection */}
                       {step.reflection && (
-                        <div className="text-xs text-muted-foreground leading-relaxed bg-background/40 p-2 rounded-md border border-neutral-100 dark:border-neutral-800">
-                          <div className="flex items-center gap-1 font-medium text-[11px] text-amber-600 dark:text-amber-400 mb-0.5">
+                        <div className="rounded-md border border-neutral-100 bg-background/40 p-2 text-xs leading-relaxed text-muted-foreground dark:border-neutral-800">
+                          <div className="mb-0.5 flex items-center gap-1 text-[11px] font-medium text-amber-600 dark:text-amber-400">
                             <Sparkles className="size-3" />
                             <span>Reflection</span>
                           </div>
@@ -545,24 +622,27 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
 
                       {/* Action Details */}
                       {step.action && (
-                        <div className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-2 pt-0.5">
+                        <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] text-muted-foreground">
                           {step.action.type === "type" && step.action.text && (
-                            <span className="bg-muted px-1.5 py-0.5 rounded font-mono truncate max-w-full">
+                            <span className="bg-muted max-w-full truncate rounded px-1.5 py-0.5 font-mono">
                               Input: &ldquo;{step.action.text}&rdquo;
                             </span>
                           )}
-                          {step.action.type === "click" && step.action.target && (
-                            <span className="bg-muted px-1.5 py-0.5 rounded font-mono truncate max-w-full">
-                              Target: {step.action.target.index !== undefined
-                                ? `index #${step.action.target.index}`
-                                : JSON.stringify(step.action.target)}
-                            </span>
-                          )}
-                          {step.action.type === "done" && (step.action.reason || step.action.status) && (
-                            <span className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 px-1.5 py-0.5 rounded truncate max-w-full">
-                              {step.action.reason || step.action.status}
-                            </span>
-                          )}
+                          {step.action.type === "click" &&
+                            step.action.target && (
+                              <span className="bg-muted max-w-full truncate rounded px-1.5 py-0.5 font-mono">
+                                Target:{" "}
+                                {step.action.target.index !== undefined
+                                  ? `index #${step.action.target.index}`
+                                  : JSON.stringify(step.action.target)}
+                              </span>
+                            )}
+                          {step.action.type === "done" &&
+                            (step.action.reason || step.action.status) && (
+                              <span className="max-w-full truncate rounded bg-emerald-500/10 px-1.5 py-0.5 text-emerald-600 dark:text-emerald-400">
+                                {step.action.reason || step.action.status}
+                              </span>
+                            )}
                         </div>
                       )}
                     </div>
@@ -572,19 +652,19 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
             </div>
 
             {/* Right Panel: Step Screenshot */}
-            <div className="lg:col-span-7 flex flex-col gap-3 sticky top-4">
-              <Card className="border-neutral-200 dark:border-neutral-800 overflow-hidden">
+            <div className="sticky top-4 flex flex-col gap-3 lg:col-span-7">
+              <Card className="overflow-hidden border-neutral-200 dark:border-neutral-800">
                 {/* Screenshot Header with Controls */}
-                <CardHeader className="p-3.5 sm:p-4 border-b bg-muted/20 flex flex-row items-center justify-between gap-2 space-y-0">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <CardTitle className="text-sm font-semibold truncate">
+                <CardHeader className="bg-muted/20 flex flex-row items-center justify-between gap-2 space-y-0 border-b p-3.5 sm:p-4">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <CardTitle className="truncate text-sm font-semibold">
                       Step {activeStepIndex + 1} of {steps.length}
                     </CardTitle>
                     {activeActionConfig && ActiveActionIcon && (
                       <Badge
                         variant="outline"
                         className={cn(
-                          "gap-1 font-normal text-xs px-2 py-0.5 hidden sm:inline-flex",
+                          "hidden gap-1 px-2 py-0.5 text-xs font-normal sm:inline-flex",
                           activeActionConfig.badgeClass,
                         )}
                       >
@@ -594,13 +674,15 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex shrink-0 items-center gap-2">
                     <div className="flex items-center gap-1">
                       <Button
                         variant="outline"
                         size="icon"
                         className="size-7"
-                        onClick={() => setActiveStepIndex((prev) => Math.max(0, prev - 1))}
+                        onClick={() =>
+                          setActiveStepIndex((prev) => Math.max(0, prev - 1))
+                        }
                         disabled={activeStepIndex === 0}
                         title="Previous Step (Left Arrow)"
                       >
@@ -610,7 +692,11 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
                         variant="outline"
                         size="icon"
                         className="size-7"
-                        onClick={() => setActiveStepIndex((prev) => Math.min(steps.length - 1, prev + 1))}
+                        onClick={() =>
+                          setActiveStepIndex((prev) =>
+                            Math.min(steps.length - 1, prev + 1),
+                          )
+                        }
                         disabled={activeStepIndex === steps.length - 1}
                         title="Next Step (Right Arrow)"
                       >
@@ -618,9 +704,13 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
                       </Button>
                     </div>
 
-                    <div className="hidden sm:flex items-center gap-1 text-[11px] text-muted-foreground font-mono">
-                      <kbd className="px-1.5 py-0.5 bg-muted rounded border">←</kbd>
-                      <kbd className="px-1.5 py-0.5 bg-muted rounded border">→</kbd>
+                    <div className="hidden items-center gap-1 font-mono text-[11px] text-muted-foreground sm:flex">
+                      <kbd className="bg-muted rounded border px-1.5 py-0.5">
+                        ←
+                      </kbd>
+                      <kbd className="bg-muted rounded border px-1.5 py-0.5">
+                        →
+                      </kbd>
                     </div>
 
                     <Button
@@ -637,43 +727,50 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
                 </CardHeader>
 
                 {/* Screenshot Display */}
-                <CardContent className="p-3 sm:p-4 bg-neutral-950 flex flex-col items-center justify-center min-h-[440px] max-h-[700px]">
+                <CardContent className="flex max-h-[700px] min-h-[440px] flex-col items-center justify-center bg-neutral-950 p-3 sm:p-4">
                   {activeStep?.screenshotUrl ? (
                     <div
-                      className="relative group cursor-zoom-in flex items-center justify-center w-full h-full max-h-[640px] overflow-hidden rounded"
+                      className="group relative flex h-full max-h-[640px] w-full cursor-zoom-in items-center justify-center overflow-hidden rounded"
                       onClick={() => setIsFullscreenOpen(true)}
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={activeStep.screenshotUrl}
                         alt={`Screenshot for step ${activeStep.step + 1}`}
-                        className="max-h-[620px] w-auto max-w-full object-contain mx-auto transition-transform duration-200 group-hover:scale-[1.01]"
+                        className="mx-auto max-h-[620px] w-auto max-w-full object-contain transition-transform duration-200 group-hover:scale-[1.01]"
                       />
-                      <div className="absolute bottom-3 right-3 bg-black/70 backdrop-blur-xs text-white text-[11px] px-2.5 py-1 rounded-md opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1.5 pointer-events-none">
+                      <div className="pointer-events-none absolute right-3 bottom-3 flex items-center gap-1.5 rounded-md bg-black/70 px-2.5 py-1 text-[11px] text-white opacity-0 backdrop-blur-xs transition-opacity group-hover:opacity-100">
                         <Maximize2 className="size-3" />
                         Click to enlarge
                       </div>
                     </div>
                   ) : (
-                    <div className="flex flex-col items-center justify-center text-center p-8 text-neutral-400 gap-2">
+                    <div className="flex flex-col items-center justify-center gap-2 p-8 text-center text-neutral-400">
                       <ImageIcon className="size-12 opacity-30" />
-                      <p className="text-sm">No screenshot captured for this step.</p>
+                      <p className="text-sm">
+                        No screenshot captured for this step.
+                      </p>
                     </div>
                   )}
                 </CardContent>
 
                 {/* Screenshot Footer */}
                 {activeStep && (
-                  <div className="p-3 bg-muted/10 border-t flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <div className="bg-muted/10 flex flex-wrap items-center justify-between gap-2 border-t p-3 text-xs text-muted-foreground">
                     <div className="flex items-center gap-2 truncate">
                       {activeStep.latencyMs !== undefined && (
-                        <span>Latency: {(activeStep.latencyMs / 1000).toFixed(2)}s</span>
+                        <span>
+                          Latency: {(activeStep.latencyMs / 1000).toFixed(2)}s
+                        </span>
                       )}
                       {activeStep.capturedAt && (
-                        <span>• Captured at: {new Date(activeStep.capturedAt).toLocaleTimeString()}</span>
+                        <span>
+                          • Captured at:{" "}
+                          {new Date(activeStep.capturedAt).toLocaleTimeString()}
+                        </span>
                       )}
                     </div>
-                    <div className="font-mono text-[11px] truncate">
+                    <div className="truncate font-mono text-[11px]">
                       Action: {activeActionConfig?.label}
                     </div>
                   </div>
@@ -686,12 +783,18 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
 
       {/* Fullscreen Screenshot Modal */}
       <Dialog open={isFullscreenOpen} onOpenChange={setIsFullscreenOpen}>
-        <DialogContent className="max-w-6xl w-[95vw] max-h-[95vh] p-4 flex flex-col gap-3">
+        <DialogContent className="flex max-h-[95vh] w-[95vw] max-w-6xl flex-col gap-3 p-4">
           <DialogHeader className="flex flex-row items-center justify-between border-b pb-2">
-            <DialogTitle className="text-sm font-semibold flex items-center gap-2">
+            <DialogTitle className="flex items-center gap-2 text-sm font-semibold">
               <span>Step {activeStepIndex + 1} Screenshot</span>
               {activeActionConfig && (
-                <Badge variant="outline" className={cn("text-xs font-normal", activeActionConfig.badgeClass)}>
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    "text-xs font-normal",
+                    activeActionConfig.badgeClass,
+                  )}
+                >
                   {activeActionConfig.label}
                 </Badge>
               )}
@@ -701,26 +804,32 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
                 variant="outline"
                 size="sm"
                 className="h-7 text-xs"
-                onClick={() => setActiveStepIndex((prev) => Math.max(0, prev - 1))}
+                onClick={() =>
+                  setActiveStepIndex((prev) => Math.max(0, prev - 1))
+                }
                 disabled={activeStepIndex === 0}
               >
-                <ChevronLeft className="size-3.5 mr-1" />
+                <ChevronLeft className="mr-1 size-3.5" />
                 Prev
               </Button>
               <Button
                 variant="outline"
                 size="sm"
                 className="h-7 text-xs"
-                onClick={() => setActiveStepIndex((prev) => Math.min(steps.length - 1, prev + 1))}
+                onClick={() =>
+                  setActiveStepIndex((prev) =>
+                    Math.min(steps.length - 1, prev + 1),
+                  )
+                }
                 disabled={activeStepIndex === steps.length - 1}
               >
                 Next
-                <ChevronRight className="size-3.5 ml-1" />
+                <ChevronRight className="ml-1 size-3.5" />
               </Button>
             </div>
           </DialogHeader>
 
-          <div className="flex-1 min-h-[500px] max-h-[80vh] flex items-center justify-center bg-black/95 rounded-md overflow-hidden p-2">
+          <div className="flex max-h-[80vh] min-h-[500px] flex-1 items-center justify-center overflow-hidden rounded-md bg-black/95 p-2">
             {activeStep?.screenshotUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -729,7 +838,9 @@ export function CrawlTraceViewer({ crawlRequest, trace }: CrawlTraceViewerProps)
                 className="max-h-full max-w-full object-contain"
               />
             ) : (
-              <div className="text-neutral-400 text-sm">No screenshot available</div>
+              <div className="text-sm text-neutral-400">
+                No screenshot available
+              </div>
             )}
           </div>
         </DialogContent>

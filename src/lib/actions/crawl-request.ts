@@ -9,7 +9,10 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { Platform } from "@/lib/utils";
 import { CrawlTargetKind, isIosTarget, isWebsiteUrl } from "@/lib/crawl-target";
-import { findLocalTraceDir, findStepScreenshotPath } from "@/lib/crawl-trace-files";
+import {
+  findLocalTraceDir,
+  findStepScreenshotPath,
+} from "@/lib/crawl-trace-files";
 import { s3 } from "@/lib/aws";
 import { ActionPayload } from "./types";
 import { requireAuth } from "../auth/auth";
@@ -145,7 +148,9 @@ function coerceUsability(value: unknown): CrawlUsability | null {
   return {
     version: typeof candidate.version === "number" ? candidate.version : 1,
     assessedAt:
-      typeof candidate.assessedAt === "string" ? candidate.assessedAt : undefined,
+      typeof candidate.assessedAt === "string"
+        ? candidate.assessedAt
+        : undefined,
     model: typeof candidate.model === "string" ? candidate.model : null,
     metrics: candidate.metrics,
     judge:
@@ -167,7 +172,11 @@ const CreateCrawlRequestInputSchema = z.object({
   // How to read targetInput. Omitted keeps the original behaviour: a Play
   // Store link or package name becomes an Android app, anything else a URL.
   targetKind: z
-    .enum([CrawlTargetKind.WEBSITE, CrawlTargetKind.ANDROID, CrawlTargetKind.IOS])
+    .enum([
+      CrawlTargetKind.WEBSITE,
+      CrawlTargetKind.ANDROID,
+      CrawlTargetKind.IOS,
+    ])
     .optional(),
 });
 
@@ -233,7 +242,11 @@ export async function createCrawlRequest({
     // (a lab run was sent off to look for "com.greenmountain.birds" inside
     // Al Jazeera, 2026-12-03). The agent needs a sentence about what to do.
     const task = input.description.trim();
-    if (isIosTarget(task) || isWebsiteUrl(task) || parsePlayStorePackageName(task)) {
+    if (
+      isIosTarget(task) ||
+      isWebsiteUrl(task) ||
+      parsePlayStorePackageName(task)
+    ) {
       return {
         ok: false,
         message:
@@ -273,9 +286,7 @@ export async function createCrawlRequest({
       } else {
         const fetched = await getAndroidApp({ appId: packageName });
         if (fetched.ok && fetched.data) {
-          const saved = await saveApp(
-            fetched.data as Prisma.AppCreateInput,
-          );
+          const saved = await saveApp(fetched.data as Prisma.AppCreateInput);
           if (saved.ok && saved.data) {
             appId = saved.data.id;
           }
@@ -450,7 +461,6 @@ function findStepScreenshot(
     : null;
 }
 
-
 /**
  * Attempts to load crawl trace data from S3/MinIO.
  */
@@ -535,28 +545,43 @@ async function loadTraceFromDisk(
     const data = JSON.parse(raw);
 
     const steps: CrawlStep[] = await Promise.all(
-      (data.steps || []).map(async (step: Record<string, unknown>, idx: number) => {
-        const stepNum = typeof step.step === "number" ? step.step : idx;
-        let screenshotUrl: string | null = null;
+      (data.steps || []).map(
+        async (step: Record<string, unknown>, idx: number) => {
+          const stepNum = typeof step.step === "number" ? step.step : idx;
+          let screenshotUrl: string | null = null;
 
-        if (typeof step.screenshotBase64 === "string" && step.screenshotBase64) {
-          screenshotUrl = `data:image/png;base64,${step.screenshotBase64}`;
-        } else if (typeof step.screenshotUrl === "string" && step.screenshotUrl) {
-          screenshotUrl = step.screenshotUrl;
-        } else {
-          screenshotUrl = findStepScreenshot(crawlRequestId, traceDir, stepNum);
-        }
+          if (
+            typeof step.screenshotBase64 === "string" &&
+            step.screenshotBase64
+          ) {
+            screenshotUrl = `data:image/png;base64,${step.screenshotBase64}`;
+          } else if (
+            typeof step.screenshotUrl === "string" &&
+            step.screenshotUrl
+          ) {
+            screenshotUrl = step.screenshotUrl;
+          } else {
+            screenshotUrl = findStepScreenshot(
+              crawlRequestId,
+              traceDir,
+              stepNum,
+            );
+          }
 
-        return {
-          step: stepNum,
-          reason: typeof step.reason === "string" ? step.reason : undefined,
-          reflection: typeof step.reflection === "string" ? step.reflection : undefined,
-          action: (step.action as CrawlStepAction) || { type: "unknown" },
-          latencyMs: typeof step.latencyMs === "number" ? step.latencyMs : undefined,
-          capturedAt: typeof step.capturedAt === "string" ? step.capturedAt : undefined,
-          screenshotUrl,
-        };
-      }),
+          return {
+            step: stepNum,
+            reason: typeof step.reason === "string" ? step.reason : undefined,
+            reflection:
+              typeof step.reflection === "string" ? step.reflection : undefined,
+            action: (step.action as CrawlStepAction) || { type: "unknown" },
+            latencyMs:
+              typeof step.latencyMs === "number" ? step.latencyMs : undefined,
+            capturedAt:
+              typeof step.capturedAt === "string" ? step.capturedAt : undefined,
+            screenshotUrl,
+          };
+        },
+      ),
     );
 
     return {
@@ -611,7 +636,10 @@ export async function getCrawlTrace(
 
     // If not in S3, check local filesystem
     if (!trace) {
-      const localDir = await findLocalTraceDir(crawlRequestId, crawlRequest.traceDir);
+      const localDir = await findLocalTraceDir(
+        crawlRequestId,
+        crawlRequest.traceDir,
+      );
       if (localDir) {
         trace = await loadTraceFromDisk(localDir, crawlRequestId);
       }
@@ -649,4 +677,3 @@ export async function getCrawlTrace(
     };
   }
 }
-

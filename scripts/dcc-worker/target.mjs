@@ -64,7 +64,9 @@ export function classifyTarget(targetInput) {
     url = null;
   }
   if (url === null) {
-    return BUNDLE_ID_RE.test(input) ? { kind: "ios", input, bundleId: input } : null;
+    return BUNDLE_ID_RE.test(input)
+      ? { kind: "ios", input, bundleId: input }
+      : null;
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") return null;
 

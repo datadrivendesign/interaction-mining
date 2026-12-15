@@ -10,7 +10,10 @@ import fs from "node:fs";
 import { Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth/auth";
-import { findLocalTraceDir, findStepScreenshotPath } from "@/lib/crawl-trace-files";
+import {
+  findLocalTraceDir,
+  findStepScreenshotPath,
+} from "@/lib/crawl-trace-files";
 
 const OBJECT_ID = /^[a-f0-9]{24}$/i;
 const STEP = /^\d{1,5}$/;
@@ -37,14 +40,23 @@ export async function GET(
   if (!crawlRequest) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
-  if (crawlRequest.userId !== session.user.id && session.user.role !== Role.ADMIN) {
+  if (
+    crawlRequest.userId !== session.user.id &&
+    session.user.role !== Role.ADMIN
+  ) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
 
-  const traceDir = await findLocalTraceDir(crawlRequestId, crawlRequest.traceDir);
+  const traceDir = await findLocalTraceDir(
+    crawlRequestId,
+    crawlRequest.traceDir,
+  );
   const file = traceDir ? findStepScreenshotPath(traceDir, Number(step)) : null;
   if (!file) {
-    return NextResponse.json({ error: "No screenshot for this step" }, { status: 404 });
+    return NextResponse.json(
+      { error: "No screenshot for this step" },
+      { status: 404 },
+    );
   }
   const bytes = await fs.promises.readFile(file);
   return new NextResponse(bytes, {

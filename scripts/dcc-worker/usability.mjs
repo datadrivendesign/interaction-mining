@@ -78,14 +78,21 @@ function stepDir(traceDir, n) {
  * @param {Array<Record<string, unknown>>} steps result.json steps (may carry screenshotBase64)
  * @param {typeof readFile} [readFileFn]
  */
-export async function readStepArtifacts(traceDir, steps, readFileFn = readFile) {
+export async function readStepArtifacts(
+  traceDir,
+  steps,
+  readFileFn = readFile,
+) {
   const artifacts = [];
   for (let i = 0; i < steps.length; i++) {
     const step = steps[i] ?? {};
     const n = stepNumber(step, i);
     const dir = stepDir(traceDir, n);
     const frame = await readJson(readFileFn, path.join(dir, "frame.json"));
-    const execution = await readJson(readFileFn, path.join(dir, "execution.json"));
+    const execution = await readJson(
+      readFileFn,
+      path.join(dir, "execution.json"),
+    );
 
     let screenshotBase64 =
       typeof step.screenshotBase64 === "string" && step.screenshotBase64
@@ -144,7 +151,13 @@ function parseTime(value) {
  *   findings?: unknown[],
  * }} input
  */
-export function computeMetrics({ status, steps, artifacts, session, findings }) {
+export function computeMetrics({
+  status,
+  steps,
+  artifacts,
+  session,
+  findings,
+}) {
   const n = steps.length;
   const keys = artifacts.map((a) => a?.screenKey ?? null);
   const visited = keys.filter(Boolean);
@@ -273,13 +286,17 @@ function describeAction(action) {
   if (action.target && typeof action.target === "object") {
     const t = action.target;
     if (typeof t.index === "number") parts.push(`target=#${t.index}`);
-    else if (typeof t.description === "string") parts.push(`target="${t.description}"`);
+    else if (typeof t.description === "string")
+      parts.push(`target="${t.description}"`);
     else if (typeof t.selector === "string") parts.push(`target=${t.selector}`);
   }
-  if (typeof action.direction === "string") parts.push(`direction=${action.direction}`);
+  if (typeof action.direction === "string")
+    parts.push(`direction=${action.direction}`);
   if (typeof action.status === "string") parts.push(`status=${action.status}`);
-  if (typeof action.reason === "string") parts.push(`reason="${action.reason}"`);
-  if (typeof action.description === "string") parts.push(`description="${action.description}"`);
+  if (typeof action.reason === "string")
+    parts.push(`reason="${action.reason}"`);
+  if (typeof action.description === "string")
+    parts.push(`description="${action.description}"`);
   return parts.join(" ");
 }
 
@@ -288,7 +305,8 @@ function describeAction(action) {
  * are more steps than the image cap; the first and last are always kept).
  */
 export function selectImageSteps(stepCount, maxImages) {
-  if (stepCount <= maxImages) return Array.from({ length: stepCount }, (_, i) => i);
+  if (stepCount <= maxImages)
+    return Array.from({ length: stepCount }, (_, i) => i);
   const chosen = new Set([0, stepCount - 1]);
   const slots = Math.max(0, maxImages - 2);
   for (let k = 1; k <= slots; k++) {
@@ -330,7 +348,8 @@ export function buildJudgeInput({
   if (target) lines.push(`Target: ${target}`);
   if (platform) lines.push(`Platform: ${platform}`);
   lines.push(`Agent outcome: ${status}`);
-  if (metrics.claimReason) lines.push(`Agent's own closing note: ${metrics.claimReason}`);
+  if (metrics.claimReason)
+    lines.push(`Agent's own closing note: ${metrics.claimReason}`);
   if (Array.isArray(findings) && findings.length > 0) {
     lines.push(`Agent findings: ${findings.map((f) => `- ${f}`).join("\n")}`);
   }
@@ -366,8 +385,7 @@ export function buildJudgeInput({
           ? "screen changed after"
           : "screen unchanged after"
         : "";
-    const exec =
-      art.executionOk === false ? "driver could not perform it" : "";
+    const exec = art.executionOk === false ? "driver could not perform it" : "";
     lines.push(
       `Step ${i}${img ? ` (image ${img})` : " (no image)"}` +
         (art.locator ? ` at ${art.locator}` : "") +
@@ -377,7 +395,10 @@ export function buildJudgeInput({
           : "") +
         (step.reason ? `; reasoning = ${step.reason}` : "") +
         (step.reflection ? `; reflection = ${step.reflection}` : "") +
-        [changed, exec].filter(Boolean).map((s) => `; ${s}`).join(""),
+        [changed, exec]
+          .filter(Boolean)
+          .map((s) => `; ${s}`)
+          .join(""),
     );
   }
   return { content: lines.join("\n"), images };
@@ -391,7 +412,10 @@ function clampInt(value, min, max, fallback = null) {
 
 function normalizeHeuristic(value) {
   if (typeof value !== "string") return "other";
-  const key = value.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  const key = value
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
   if (key in NIELSEN_HEURISTICS) return key;
   for (const [id, label] of Object.entries(NIELSEN_HEURISTICS)) {
     if (label.toLowerCase() === value.trim().toLowerCase()) return id;
@@ -441,9 +465,12 @@ export function normalizeJudgeOutput(raw) {
   return {
     taskCompleted,
     completionRationale:
-      typeof obj.completionRationale === "string" ? obj.completionRationale : "",
+      typeof obj.completionRationale === "string"
+        ? obj.completionRationale
+        : "",
     easeOfUse: clampInt(obj.easeOfUse, 1, 7, null),
-    easeRationale: typeof obj.easeRationale === "string" ? obj.easeRationale : "",
+    easeRationale:
+      typeof obj.easeRationale === "string" ? obj.easeRationale : "",
     minimumScreens: clampInt(obj.minimumScreens, 1, 10_000, null),
     minimumSteps: clampInt(obj.minimumSteps, 1, 10_000, null),
     obstacles,
@@ -550,8 +577,15 @@ export async function assessUsability(job, run, opts = {}) {
   const now = opts.now ?? (() => new Date());
   const model = opts.model ?? DEFAULT_MODEL;
 
-  const session = await readJson(readFileFn, path.join(run.traceDir, "session.json"));
-  const artifacts = await readStepArtifacts(run.traceDir, result.steps, readFileFn);
+  const session = await readJson(
+    readFileFn,
+    path.join(run.traceDir, "session.json"),
+  );
+  const artifacts = await readStepArtifacts(
+    run.traceDir,
+    result.steps,
+    readFileFn,
+  );
   const metrics = computeMetrics({
     status: run.status,
     steps: result.steps,
@@ -591,8 +625,14 @@ export async function assessUsability(job, run, opts = {}) {
       minimumScreens,
       minimumSteps,
       excessSteps:
-        minimumSteps !== null ? Math.max(0, metrics.actionCount - minimumSteps) : null,
-      lostness: lostness(metrics.distinctScreens, metrics.screensVisited, minimumScreens),
+        minimumSteps !== null
+          ? Math.max(0, metrics.actionCount - minimumSteps)
+          : null,
+      lostness: lostness(
+        metrics.distinctScreens,
+        metrics.screensVisited,
+        minimumScreens,
+      ),
     },
     judge,
     ...(error ? { error } : {}),

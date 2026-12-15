@@ -10,7 +10,8 @@ const PORT = Number(process.env.PORT ?? 5050);
 const DCC_CLI_PATH = process.env.DCC_CLI_PATH;
 const DCC_AUTH_TOKEN = process.env.DCC_AUTH_TOKEN;
 const CALLBACK_BASE_URL = process.env.CALLBACK_BASE_URL;
-const TRACE_ROOT = process.env.DCC_TRACE_ROOT ?? `${process.env.HOME}/.dcc/traces`;
+const TRACE_ROOT =
+  process.env.DCC_TRACE_ROOT ?? `${process.env.HOME}/.dcc/traces`;
 // Ollama model tag for the qwen brain; runJob defaults it when unset.
 const DCC_BRAIN_MODEL = process.env.DCC_BRAIN_MODEL;
 // Ollama server. The same OLLAMA_URL reaches the `dcc run` child (dcc's CLI
@@ -30,7 +31,11 @@ const DCC_WDA_URL = process.env.DCC_WDA_URL ?? "http://127.0.0.1:8100";
 const DCC_IOS_INSTALL = process.env.DCC_IOS_INSTALL !== "false";
 const DCC_PHONE_LOCK = process.env.DCC_PHONE_LOCK;
 
-for (const [name, value] of Object.entries({ DCC_CLI_PATH, DCC_AUTH_TOKEN, CALLBACK_BASE_URL })) {
+for (const [name, value] of Object.entries({
+  DCC_CLI_PATH,
+  DCC_AUTH_TOKEN,
+  CALLBACK_BASE_URL,
+})) {
   if (!value) {
     console.error(`dcc-worker: missing required env var ${name}`);
     process.exit(1);
@@ -47,7 +52,10 @@ async function runAndAssess(job) {
   );
   // The judge reads the target line; name the app rather than its bundle id.
   const app = run.result?.app;
-  const assessJob = app && typeof app.name === "string" ? { ...job, targetInput: `${app.name} (iOS app ${app.bundleId})` } : job;
+  const assessJob =
+    app && typeof app.name === "string"
+      ? { ...job, targetInput: `${app.name} (iOS app ${app.bundleId})` }
+      : job;
   let usability = null;
   try {
     usability = await assessUsability(assessJob, run, {
@@ -56,7 +64,10 @@ async function runAndAssess(job) {
       model: DCC_JUDGE_MODEL,
     });
   } catch (err) {
-    console.error(`dcc-worker: usability assessment failed for ${job.crawlRequestId}`, err);
+    console.error(
+      `dcc-worker: usability assessment failed for ${job.crawlRequestId}`,
+      err,
+    );
   }
   if (!usability || !run.result) return run;
   return { ...run, result: { ...run.result, usability } };
@@ -64,7 +75,11 @@ async function runAndAssess(job) {
 
 // Websites run in a browser on this machine; iOS targets run on the lab phone.
 function runCrawl(job) {
-  const base = { dccCliPath: DCC_CLI_PATH, traceRoot: TRACE_ROOT, model: DCC_BRAIN_MODEL };
+  const base = {
+    dccCliPath: DCC_CLI_PATH,
+    traceRoot: TRACE_ROOT,
+    model: DCC_BRAIN_MODEL,
+  };
   if (classifyTarget(job.targetInput)?.kind === "ios") {
     return runIosJob(job, {
       ...base,
@@ -80,7 +95,10 @@ function runCrawl(job) {
 const queue = new JobQueue({
   runJob: runAndAssess,
   postCompletion: (job, result) =>
-    postCompletion(job, result, { callbackBaseUrl: CALLBACK_BASE_URL, authToken: DCC_AUTH_TOKEN }),
+    postCompletion(job, result, {
+      callbackBaseUrl: CALLBACK_BASE_URL,
+      authToken: DCC_AUTH_TOKEN,
+    }),
   onError: (job, err) => {
     console.error(`dcc-worker: job ${job.crawlRequestId} failed`, err);
   },

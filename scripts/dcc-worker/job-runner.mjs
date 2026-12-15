@@ -29,19 +29,29 @@ export function buildRunArgs(job, opts, traceDir) {
   // the launcher, and reads "go to the home screen" as the app's main screen.
   const app =
     target.kind === "ios" && target.app?.bundleId
-      ? ["--app", target.app.bundleId, ...(target.app.name ? ["--app-name", target.app.name] : [])]
+      ? [
+          "--app",
+          target.app.bundleId,
+          ...(target.app.name ? ["--app-name", target.app.name] : []),
+        ]
       : [];
   return [
     opts.dccCliPath,
     "run",
     ...where,
     ...app,
-    "--goal", job.description,
-    "--brain", "qwen",
-    "--model", model,
-    "--trace-dir", traceDir,
-    "--max-steps", String(maxSteps),
-    "--max-ms", String(maxMs),
+    "--goal",
+    job.description,
+    "--brain",
+    "qwen",
+    "--model",
+    model,
+    "--trace-dir",
+    traceDir,
+    "--max-steps",
+    String(maxSteps),
+    "--max-ms",
+    String(maxMs),
     // Audit every success claim against the screen (the goal's key points,
     // any unpressed Save/Done control); a rejected claim goes back to the
     // planner. The benchmark ran with this on; the agent's own "done" is the
@@ -49,7 +59,8 @@ export function buildRunArgs(job, opts, traceDir) {
     "--verify-done",
     // Nobody is watching a queued run: the agent's questions get a fixed
     // policy answer (never credentials) twice, then the run ends as needs help.
-    "--auto-answer", String(opts.autoAnswer ?? 2),
+    "--auto-answer",
+    String(opts.autoAnswer ?? 2),
   ];
 }
 
@@ -98,9 +109,19 @@ export async function runJob(job, opts) {
         if (!step || typeof step !== "object") continue;
         const stepNum = typeof step.step === "number" ? step.step : i;
         const candidatePaths = [
-          path.join(traceDir, "steps", String(stepNum).padStart(4, "0"), "screenshot.png"),
+          path.join(
+            traceDir,
+            "steps",
+            String(stepNum).padStart(4, "0"),
+            "screenshot.png",
+          ),
           path.join(traceDir, "steps", String(stepNum), "screenshot.png"),
-          path.join(traceDir, "steps", String(i).padStart(4, "0"), "screenshot.png"),
+          path.join(
+            traceDir,
+            "steps",
+            String(i).padStart(4, "0"),
+            "screenshot.png",
+          ),
           path.join(traceDir, "steps", `${stepNum}.png`),
         ];
 
@@ -110,8 +131,8 @@ export async function runJob(job, opts) {
             step.screenshotBase64 = Buffer.isBuffer(data)
               ? data.toString("base64")
               : typeof data === "string"
-              ? Buffer.from(data).toString("base64")
-              : Buffer.from(String(data)).toString("base64");
+                ? Buffer.from(data).toString("base64")
+                : Buffer.from(String(data)).toString("base64");
             break;
           } catch {
             // try next candidate

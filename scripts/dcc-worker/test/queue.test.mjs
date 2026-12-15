@@ -30,8 +30,16 @@ test("JobQueue runs jobs one at a time, in order, and posts each completion", as
   };
 
   const queue = new JobQueue({ runJob, postCompletion });
-  queue.enqueue({ crawlRequestId: "a", targetInput: "https://a.example", description: "..." });
-  queue.enqueue({ crawlRequestId: "b", targetInput: "https://b.example", description: "..." });
+  queue.enqueue({
+    crawlRequestId: "a",
+    targetInput: "https://a.example",
+    description: "...",
+  });
+  queue.enqueue({
+    crawlRequestId: "b",
+    targetInput: "https://b.example",
+    description: "...",
+  });
 
   // Let the microtask queue run "a" up to the gate before releasing it.
   await new Promise((r) => setTimeout(r, 10));
@@ -53,11 +61,20 @@ test("JobQueue calls onError and continues when runJob throws", async () => {
     return { status: "success", traceDir: "/traces/ok" };
   };
   const postCompletion = async (job) => posted.push(job.crawlRequestId);
-  const onError = (job, err) => errors.push({ id: job.crawlRequestId, message: err.message });
+  const onError = (job, err) =>
+    errors.push({ id: job.crawlRequestId, message: err.message });
 
   const queue = new JobQueue({ runJob, postCompletion, onError });
-  queue.enqueue({ crawlRequestId: "bad", targetInput: "https://a.example", description: "..." });
-  queue.enqueue({ crawlRequestId: "ok", targetInput: "https://b.example", description: "..." });
+  queue.enqueue({
+    crawlRequestId: "bad",
+    targetInput: "https://a.example",
+    description: "...",
+  });
+  queue.enqueue({
+    crawlRequestId: "ok",
+    targetInput: "https://b.example",
+    description: "...",
+  });
 
   await new Promise((r) => setTimeout(r, 10));
 
