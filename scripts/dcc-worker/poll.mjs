@@ -12,7 +12,8 @@ import { createProgressReporter } from "./progress.mjs";
  * workerTraceDir.
  */
 
-export const HEARTBEAT_MS = 30_000;
+// Every 10 s, so a run stopped from the app stops here within about 10 s.
+export const HEARTBEAT_MS = 10_000;
 export const IDLE_POLL_MS = 10_000;
 /** After putting a run back (phone busy), wait before claiming again. */
 export const BUSY_BACKOFF_MS = 60_000;
@@ -179,6 +180,11 @@ export async function processJob(job, deps) {
     api: deps.api,
     job,
     log: deps.log,
+    // A refused progress call means the same as a refused heartbeat.
+    onLeaseLost: () => {
+      leaseLost = true;
+      stop.abort();
+    },
     ...(deps.progressMs !== undefined ? { intervalMs: deps.progressMs } : {}),
   });
 
@@ -191,7 +197,7 @@ export async function processJob(job, deps) {
 
     if (leaseLost) {
       deps.log(
-        `run ${id}: lease lost; trace kept at ${run.traceDir ?? "(none)"}`,
+        `run ${id}: lease lost or stopped from the app; trace kept at ${run.traceDir ?? "(none)"}`,
       );
       return "lease_lost";
     }

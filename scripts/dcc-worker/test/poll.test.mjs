@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -243,6 +250,44 @@ test("a lost lease stops dcc and nothing is reported", async () => {
     api.calls.find((c) => c[0] === "complete"),
     undefined,
   );
+});
+
+test("a run stopped from the app stops dcc at the next progress call, before any heartbeat", async () => {
+  const traceDir = await mkdtemp(path.join(os.tmpdir(), "stopped-"));
+  try {
+    await mkdir(path.join(traceDir, "steps", "0000"), { recursive: true });
+    await writeFile(
+      path.join(traceDir, "steps", "0000", "record.json"),
+      JSON.stringify({ step: 0, action: { type: "click" } }),
+    );
+    const api = fakeApi({ progress: async () => false });
+    const started = Date.now();
+    const outcome = await processJob(
+      job,
+      deps(
+        api,
+        (_j, { signal, onTraceDir }) =>
+          new Promise((resolve, reject) => {
+            onTraceDir(traceDir);
+            const t = setTimeout(
+              () => reject(new Error("dcc was not stopped")),
+              3000,
+            );
+            signal.addEventListener("abort", () => {
+              clearTimeout(t);
+              resolve({ status: "error", error: "aborted", traceDir });
+            });
+          }),
+        { progressMs: 20, heartbeatMs: 60_000 },
+      ),
+    );
+    assert.equal(outcome, "lease_lost");
+    assert.ok(Date.now() - started < 1000);
+    assert.equal(api.calls.filter((c) => c[0] === "heartbeat").length, 0);
+    assert.equal(api.calls.filter((c) => c[0] === "complete").length, 0);
+  } finally {
+    await rm(traceDir, { recursive: true, force: true });
+  }
 });
 
 test("shutting down mid-run stops dcc and releases the run", async () => {

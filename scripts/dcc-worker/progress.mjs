@@ -136,6 +136,7 @@ export async function readStepScreenshot(traceDir, step) {
  *   intervalMs?: number,
  *   read?: (traceDir: string) => Promise<object[]>,
  *   readScreenshot?: (traceDir: string, step: number) => Promise<Buffer | null>,
+ *   onLeaseLost?: () => void,
  * }} opts
  */
 export function createProgressReporter(opts) {
@@ -201,7 +202,7 @@ export function createProgressReporter(opts) {
       return;
     }
     if (links === null) {
-      stopped = true; // the lease is lost
+      leaseLost();
       return;
     }
     const linkFor = new Map(links.map((l) => [l.step, l]));
@@ -215,6 +216,13 @@ export function createProgressReporter(opts) {
         uploadFailed([step], err);
       }
     }
+  }
+
+  /** The app refused this lease: stop reporting and tell the job, so dcc
+   * stops now rather than at the next heartbeat. */
+  function leaseLost() {
+    stopped = true;
+    opts.onLeaseLost?.();
   }
 
   async function send() {
@@ -234,8 +242,9 @@ export function createProgressReporter(opts) {
         warned = false;
         return;
       }
-      // false: the lease is lost (the heartbeat stops dcc);
+      // false: the lease is lost, or the run was stopped from the app;
       // null: this app has no progress route.
+      if (sent === false) leaseLost();
       stopped = true;
     } catch (err) {
       const why = err instanceof Error ? err.message : String(err);

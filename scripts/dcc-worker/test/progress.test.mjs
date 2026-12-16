@@ -291,3 +291,29 @@ test("a lost lease at upload-urls stops the reporter", async () => {
   assert.equal(t.count("uploadUrls"), 1);
   assert.equal(t.count("progress"), 0);
 });
+
+test("a refused lease tells the job at once; an app without the route does not", async () => {
+  const lost = [];
+  const make = (api) => {
+    const r = createProgressReporter({
+      api,
+      job,
+      log: () => {},
+      intervalMs: 60_000,
+      read: async () => [toProgressStep(record(0), 0)],
+      readScreenshot: async () => Buffer.alloc(3, 1),
+      onLeaseLost: () => lost.push(api.name),
+    });
+    r.start("/trace");
+    return r;
+  };
+  await make({ name: "progress 409", progress: async () => false }).flush();
+  await make({ name: "no route", progress: async () => null }).flush();
+  await make({
+    name: "upload-urls 409",
+    progress: async () => true,
+    uploadUrls: async () => null,
+    putScreenshot: async () => {},
+  }).flush();
+  assert.deepEqual(lost, ["progress 409", "upload-urls 409"]);
+});
