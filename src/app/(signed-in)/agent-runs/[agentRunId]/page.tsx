@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { getAgentRunTrace } from "@/lib/actions/agent-run";
+import { isAdmin } from "@/lib/auth/roles";
 import { NotAuthorized } from "@/components/authorized";
 import { AgentRunViewer } from "./components/agent-run-viewer";
 
@@ -27,5 +28,8 @@ export default async function Page({
 
   const { agentRun, trace } = result.data;
 
-  return <AgentRunViewer agentRun={agentRun} trace={trace} />;
+  // Who may stop it; the action checks again on its own.
+  const canStop = agentRun.userId === session.user.id || isAdmin(session);
+
+  return <AgentRunViewer agentRun={agentRun} trace={trace} canStop={canStop} />;
 }

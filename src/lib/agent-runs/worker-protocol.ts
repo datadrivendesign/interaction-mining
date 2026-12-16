@@ -14,7 +14,7 @@ import { isIosTarget } from "../agent-run-target.ts";
  * worker stopped MAX_ATTEMPTS times fails instead of looping.
  */
 
-/** How long a claim or heartbeat holds a run. The worker beats every 30 s. */
+/** How long a claim or heartbeat holds a run. The worker beats every 10 s. */
 export const LEASE_MS = 2 * 60 * 1000;
 /** Claims a run may use before an expired lease fails it. */
 export const MAX_ATTEMPTS = 2;

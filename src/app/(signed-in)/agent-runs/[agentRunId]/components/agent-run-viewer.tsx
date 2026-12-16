@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  CircleStop,
   Clock,
   ExternalLink,
   Keyboard,
@@ -32,7 +33,19 @@ import type {
   AgentRunStep,
   AgentRunStepAction,
 } from "@/lib/actions/agent-run";
+import { stopAgentRun } from "@/lib/actions/agent-run";
+import { isStoppable, isStopped } from "@/lib/agent-runs/stop";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -49,6 +62,88 @@ import { UsabilityPanel } from "./usability-panel";
 interface AgentRunViewerProps {
   agentRun: AgentRun;
   trace: AgentRunTraceData | null;
+  /** The person who started the run, or an admin. */
+  canStop: boolean;
+}
+
+/**
+ * Stops a queued or running run after a confirmation. The button stays
+ * disabled while the request is out, so one press sends one request.
+ */
+function StopRunButton({ agentRunId }: { agentRunId: string }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [isStopping, setIsStopping] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleStop = async () => {
+    setIsStopping(true);
+    setError(null);
+    try {
+      const result = await stopAgentRun(agentRunId);
+      if (result.ok) {
+        setOpen(false);
+      } else {
+        setError(result.message);
+      }
+      // Stopped, or it finished meanwhile: either way show the new state.
+      router.refresh();
+    } catch {
+      setError("Could not stop the run. Check your connection and try again.");
+    } finally {
+      setIsStopping(false);
+    }
+  };
+
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (isStopping) return;
+        setOpen(next);
+        if (next) setError(null);
+      }}
+    >
+      <AlertDialogTrigger asChild>
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-8 gap-1 border-rose-500/30 text-xs text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 dark:text-rose-400"
+        >
+          <CircleStop className="size-3.5" />
+          Stop run
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Stop this run?</AlertDialogTitle>
+          <AlertDialogDescription>
+            The agent stops within about 10 seconds. The steps so far stay on
+            this page. You cannot restart it; start a new run instead.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        {error && (
+          <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">
+            {error}
+          </p>
+        )}
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={isStopping}>
+            Keep running
+          </AlertDialogCancel>
+          <Button
+            variant="destructive"
+            onClick={handleStop}
+            disabled={isStopping}
+            className="gap-1.5"
+          >
+            {isStopping && <Loader2 className="size-4 animate-spin" />}
+            {isStopping ? "Stopping…" : "Stop run"}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
 }
 
 function getActionConfig(action?: AgentRunStepAction) {
@@ -124,7 +219,11 @@ function formatDuration(
   return "—";
 }
 
-export function AgentRunViewer({ agentRun, trace }: AgentRunViewerProps) {
+export function AgentRunViewer({
+  agentRun,
+  trace,
+  canStop,
+}: AgentRunViewerProps) {
   const router = useRouter();
   const [activeStepIndex, setActiveStepIndex] = useState(0);
   const [isFullscreenOpen, setIsFullscreenOpen] = useState(false);
@@ -132,6 +231,7 @@ export function AgentRunViewer({ agentRun, trace }: AgentRunViewerProps) {
   const [showUsability, setShowUsability] = useState(true);
 
   const steps = trace?.steps || [];
+  const stopped = isStopped(agentRun);
   const hasSteps = steps.length > 0;
   const activeStep: AgentRunStep | undefined = steps[activeStepIndex];
   const usability = trace?.usability ?? null;
@@ -237,6 +337,17 @@ export function AgentRunViewer({ agentRun, trace }: AgentRunViewerProps) {
 
   // Render status badge
   const renderStatusBadge = () => {
+    if (stopped) {
+      return (
+        <Badge
+          variant="outline"
+          className="border-neutral-400/30 bg-neutral-500/10 px-2.5 py-0.5 font-medium text-neutral-600 dark:text-neutral-300"
+        >
+          <CircleStop className="mr-1 size-3.5" />
+          Stopped
+        </Badge>
+      );
+    }
     switch (agentRun.status) {
       case "COMPLETED":
         return (
@@ -304,6 +415,9 @@ export function AgentRunViewer({ agentRun, trace }: AgentRunViewerProps) {
                   aria-label="Show the usability assessment"
                 />
               </label>
+            )}
+            {canStop && isStoppable(agentRun.status) && (
+              <StopRunButton agentRunId={agentRun.id} />
             )}
             <Button
               variant="outline"
@@ -408,7 +522,20 @@ export function AgentRunViewer({ agentRun, trace }: AgentRunViewerProps) {
         /* Empty / Error State */
         <Card className="border-neutral-200 p-8 text-center sm:p-12 dark:border-neutral-800">
           <div className="mx-auto flex max-w-md flex-col items-center gap-4">
-            {agentRun.status === "FAILED" || trace?.error ? (
+            {stopped ? (
+              <>
+                <div className="rounded-full border border-neutral-400/30 bg-neutral-500/10 p-3 text-neutral-500">
+                  <CircleStop className="size-8" />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <h2 className="text-lg font-semibold">Agent Run Stopped</h2>
+                  <p className="text-sm text-muted-foreground">
+                    {agentRun.error ?? "This run was stopped."} It ended before
+                    recording any steps.
+                  </p>
+                </div>
+              </>
+            ) : agentRun.status === "FAILED" || trace?.error ? (
               <>
                 <div className="rounded-full border border-rose-500/20 bg-rose-500/10 p-3 text-rose-500">
                   <AlertTriangle className="size-8" />

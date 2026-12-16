@@ -5,6 +5,7 @@ import {
   AlertCircle,
   CheckCircle,
   ChevronRight,
+  CircleStop,
 } from "lucide-react";
 import type { AgentRunStatus } from "@prisma/client";
 
@@ -12,6 +13,7 @@ import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { AgentRun } from "@/lib/actions";
+import { isStopped } from "@/lib/agent-runs/stop";
 
 const statusConfig: Record<
   AgentRunStatus,
@@ -25,6 +27,13 @@ const statusConfig: Record<
     icon: CheckCircle,
     textColor: "text-green-500",
   },
+};
+
+/** A run stopped from the app is FAILED underneath; say what happened. */
+const stoppedConfig = {
+  label: "Stopped",
+  icon: CircleStop,
+  textColor: "text-neutral-500",
 };
 
 export function AgentRunList({ agentRuns }: { agentRuns: AgentRun[] }) {
@@ -43,7 +52,9 @@ export function AgentRunList({ agentRuns }: { agentRuns: AgentRun[] }) {
       <CardContent className="px-4 pt-0">
         <div className="flex flex-col gap-2">
           {agentRuns.map((agentRun) => {
-            const config = statusConfig[agentRun.status];
+            const config = isStopped(agentRun)
+              ? stoppedConfig
+              : statusConfig[agentRun.status];
             const Icon = config.icon;
             const label = agentRun.app?.metadata.name ?? agentRun.targetInput;
             return (

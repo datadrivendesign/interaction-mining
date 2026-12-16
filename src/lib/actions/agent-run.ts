@@ -16,6 +16,13 @@ import {
   progressKey,
   resultKey,
 } from "@/lib/agent-runs/worker-protocol";
+import {
+  STOPPED_OUTCOME,
+  isStoppable,
+  isStopped,
+  stopReason,
+} from "@/lib/agent-runs/stop";
+import { objectIdSchema } from "@/lib/aws/s3/upload-purpose";
 import { ActionPayload } from "./types";
 import { auth, requireAuth } from "../auth/auth";
 import { isAdmin, isLabMember, roleDenied } from "@/lib/auth/roles";
@@ -518,8 +525,10 @@ export async function getAgentRunTrace(
           (agentRun.status === "FAILED"
             ? "The run failed before recording steps."
             : null),
+        // A running run, or one stopped from the app, shows the steps it
+        // reported so far.
         steps:
-          agentRun.status === "RUNNING"
+          agentRun.status === "RUNNING" || isStopped(agentRun)
             ? await loadLiveSteps(agentRunId, agentRun.leaseId)
             : [],
         findings: [],
@@ -540,6 +549,70 @@ export async function getAgentRunTrace(
     return {
       ok: false,
       message: "Failed to fetch agent run trace.",
+      data: null,
+    };
+  }
+}
+
+/**
+ * Stops a queued or running run: the person who started it, or an admin.
+ * One conditional write; the worker sees the run is no longer RUNNING at
+ * its next call (within about 10 s), stops dcc and reports nothing more.
+ * The lease id is kept, so the page still shows the steps reported so far.
+ * @param agentRunId Id of the run to stop.
+ */
+export async function stopAgentRun(
+  agentRunId: string,
+): Promise<ActionPayload<{ stopped: true }>> {
+  const id = objectIdSchema.safeParse(agentRunId);
+  if (!id.success) {
+    return { ok: false, message: "Invalid agent run ID.", data: null };
+  }
+
+  const session = await requireAuth();
+  if (!session?.user?.id) {
+    return { ok: false, message: "User not authenticated.", data: null };
+  }
+  if (!isLabMember(session)) {
+    return roleDenied("Agent runs are open to lab members only.");
+  }
+
+  try {
+    const run = await prisma.agentRun.findUnique({
+      where: { id: id.data },
+      select: { userId: true, status: true },
+    });
+    if (!run) {
+      return { ok: false, message: "Agent run not found.", data: null };
+    }
+    const owner = run.userId === session.user.id;
+    if (!owner && !isAdmin(session)) {
+      return { ok: false, message: "Unauthorized.", data: null };
+    }
+    if (!isStoppable(run.status)) {
+      return { ok: false, message: "This run already finished.", data: null };
+    }
+
+    const { count } = await prisma.agentRun.updateMany({
+      where: { id: id.data, status: { in: ["QUEUED", "RUNNING"] } },
+      data: {
+        status: "FAILED",
+        outcome: STOPPED_OUTCOME,
+        error: stopReason(!owner),
+        leaseExpiresAt: null,
+        finishedAt: new Date(),
+      },
+    });
+    // Finished between the read and the write: the worker's result stands.
+    if (count === 0) {
+      return { ok: false, message: "This run already finished.", data: null };
+    }
+    return { ok: true, message: "Run stopped.", data: { stopped: true } };
+  } catch (error) {
+    console.error(`Stopping agent run ${id.data} failed:`, error);
+    return {
+      ok: false,
+      message: "Could not stop the run. Try again.",
       data: null,
     };
   }
