@@ -63,6 +63,9 @@ The files are in `deploy/`:
 | `agent-runs-worker.plist` | `/Library/LaunchDaemons/local.agent-runs-worker.plist` | The LaunchDaemon. No secrets: every account can read it. |
 | `env.example` | `~agentruns/.config/agent-runs-worker/env` (mode 600) | The settings, including the token. |
 | `newsyslog.conf` | `/etc/newsyslog.d/agent-runs-worker.conf` | Weekly log rotation (Sundays 04:00). It restarts the worker, which releases any run in progress. |
+| `update-dcc.mjs`, `update.sh` | stay in place | The dcc updater and its start script (see **Keeping dcc up to date**). |
+| `dcc-update.plist` | `/Library/LaunchDaemons/local.agent-runs-dcc-update.plist` | Runs the updater every 5 minutes. No secrets. |
+| `update.env.example` | `~agentruns/.config/agent-runs-worker/update.env` (mode 644) | The updater's settings: repository, branch, deploy key path. |
 
 Layout in the `agentruns` home folder: the worker in `app/dcc-worker`, a copy
 of dcc in `dcc`, Node 22 in `node22`, traces in `traces`, the log in
@@ -78,6 +81,94 @@ sudo launchctl print system/local.agent-runs-worker | head -20                  
 
 iOS is off in this setup: the phone's lock file has to be one every user of
 the phone shares before the worker can take iOS runs.
+
+## Keeping dcc up to date
+
+`deploy/update-dcc.mjs` keeps the worker's dcc on the tip of a branch
+(normally `main`), so a merged pull request reaches the lab Mac without
+anyone logging in. Every 5 minutes it asks the dcc repository which commit the
+branch is on. For a new commit it:
+
+1. checks the commit out into its own folder, `~/dcc-releases/releases/<commit>`;
+2. installs and builds it there, with the pnpm version dcc pins;
+3. checks that it starts and has every flag the worker passes to `dcc run`
+   (plus `DCC_UPDATE_CHECK`, if set);
+4. only then points the link `~/dcc` at the new folder.
+
+The worker is never restarted. It starts a fresh `dcc run` for each agent run
+through `DCC_CLI_PATH=/Users/agentruns/dcc/cli/dist/cli.js`; a run in progress
+keeps the folder it started from, and the next run uses the new one.
+
+A commit that fails any step never goes live: the worker stays on what it
+had, the reason is in the log, and the commit is tried again after 6 hours, on
+the next commit, or after `--retry`. Like the worker, the updater only reaches
+out (`git ls-remote`, `git fetch`); nothing listens.
+
+| Command (as `agentruns`) | What it does |
+|---|---|
+| `deploy/update.sh` | One check now, as the timer does. |
+| `deploy/update.sh --status` | The live commit, the one before it, and any commit being skipped. |
+| `deploy/update.sh --rollback` | Points the link back at the previous build. The commit it left stays off until a new commit arrives or `--retry`. |
+| `deploy/update.sh --retry` | Forgets the skipped commits; the next check builds the branch tip again. |
+| `deploy/update.sh --adopt` | First install only: keeps the hand-copied `~/dcc` folder as the first release and puts the link in its place. |
+
+From the admin account, prefix each with `sudo -u agentruns -H` and give the
+full path, e.g.
+`sudo -u agentruns -H /Users/agentruns/app/dcc-worker/deploy/update.sh --status`.
+The log is `/Users/agentruns/logs/dcc-update.log`; it gets a line only when
+something happens.
+
+### Install the updater
+
+The dcc repository is private, so the `agentruns` account needs a read-only
+deploy key first.
+
+1. **Make the key** (admin account on the lab Mac):
+
+   ```sh
+   sudo -u agentruns -H sh -c 'mkdir -p ~/.ssh && chmod 700 ~/.ssh && ssh-keygen -t ed25519 -N "" -C "agentruns@lab-mac dcc read-only" -f ~/.ssh/dcc_deploy_ed25519 && ssh-keyscan github.com >> ~/.ssh/known_hosts'
+   sudo cat /Users/agentruns/.ssh/dcc_deploy_ed25519.pub
+   ```
+
+2. **Add it on GitHub** (someone with admin rights on the dcc repository):
+   Settings > Deploy keys > Add deploy key, paste the line printed above, and
+   leave "Allow write access" unticked.
+
+3. **Settings**: copy `deploy/update.env.example` to
+   `/Users/agentruns/.config/agent-runs-worker/update.env` (owner `agentruns`,
+   mode 644).
+
+4. **Adopt the current folder** while no run is going. The worker is stopped
+   for a few seconds because the folder it runs dcc from is moved:
+
+   ```sh
+   sudo launchctl bootout system/local.agent-runs-worker
+   sudo -u agentruns -H /Users/agentruns/app/dcc-worker/deploy/update.sh --adopt
+   sudo launchctl bootstrap system /Library/LaunchDaemons/local.agent-runs-worker.plist
+   ```
+
+5. **One check by hand**, to see the first build (several minutes the first
+   time: it downloads dcc's packages and its browser):
+
+   ```sh
+   sudo -u agentruns -H /Users/agentruns/app/dcc-worker/deploy/update.sh
+   sudo -u agentruns -H /Users/agentruns/app/dcc-worker/deploy/update.sh --status
+   ```
+
+6. **The timer and its log rotation**:
+
+   ```sh
+   sudo install -o root -g wheel -m 644 /Users/agentruns/app/dcc-worker/deploy/dcc-update.plist /Library/LaunchDaemons/local.agent-runs-dcc-update.plist
+   sudo install -o root -g wheel -m 644 /Users/agentruns/app/dcc-worker/deploy/newsyslog.conf /etc/newsyslog.d/agent-runs-worker.conf
+   sudo launchctl bootstrap system /Library/LaunchDaemons/local.agent-runs-dcc-update.plist
+   ```
+
+To stop following the branch: `sudo launchctl bootout
+system/local.agent-runs-dcc-update`. The worker keeps running whatever the
+link points at.
+
+The updater follows dcc only. The worker's own code (`~/app/dcc-worker`) is
+still copied by hand.
 
 ## Run and test
 
