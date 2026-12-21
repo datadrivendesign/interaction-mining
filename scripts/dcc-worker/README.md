@@ -40,6 +40,7 @@ local backup copy. The worker never deletes it.
 | `DCC_CLI_PATH` | yes | Path to dcc's built `cli/dist/cli.js`. |
 | `DCC_TRACE_ROOT` | no | Where trace folders go. Default `~/.dcc/traces`. |
 | `OLLAMA_URL` | no | Ollama server for dcc and the judge. Default `http://localhost:11434`. |
+| `OLLAMA_API_KEY` | no | Bearer key for an Ollama behind a key-checking proxy; dcc and the judge both send it. Unset means no `Authorization` header. |
 | `DCC_BRAIN_MODEL` | no | dcc's planner model. Default `qwen3.8:27b`. |
 | `DCC_JUDGE_MODEL` | no | Usability judge model. Default `gemma4:31b`. |
 | `DCC_ASSESS_USABILITY` | no | `false` skips the judge. |

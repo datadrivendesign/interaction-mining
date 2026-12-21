@@ -23,6 +23,9 @@ const DCC_BRAIN_MODEL = process.env.DCC_BRAIN_MODEL;
 // Ollama server. The same OLLAMA_URL reaches the `dcc run` child (dcc's CLI
 // reads it) and the usability judge below, so one setting covers both.
 const OLLAMA_URL = process.env.OLLAMA_URL ?? "http://localhost:11434";
+// Bearer key for an Ollama behind a key-checking proxy. dcc reads it from the
+// environment it inherits; the judge gets it passed below.
+const OLLAMA_API_KEY = process.env.OLLAMA_API_KEY || undefined;
 // Vision model that assesses usability after each run; set
 // DCC_ASSESS_USABILITY=false to skip the assessment entirely.
 const DCC_JUDGE_MODEL = process.env.DCC_JUDGE_MODEL ?? "gemma4:31b";
@@ -79,6 +82,7 @@ async function runAndAssess(job, { signal, onTraceDir, onRunEnd }) {
     usability = await assessUsability(assessJob, run, {
       enabled: ASSESS_USABILITY,
       ollamaUrl: OLLAMA_URL,
+      apiKey: OLLAMA_API_KEY,
       model: DCC_JUDGE_MODEL,
     });
   } catch (err) {

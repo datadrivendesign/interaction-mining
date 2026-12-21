@@ -525,12 +525,18 @@ export async function judgeUsability(input, opts = {}) {
     ],
   };
 
+  // A key-protected server (Ollama behind a proxy) wants the same bearer
+  // token dcc's brain sends from OLLAMA_API_KEY; no key, no header.
+  /** @type {Record<string, string>} */
+  const headers = { "Content-Type": "application/json" };
+  if (opts.apiKey) headers.Authorization = `Bearer ${opts.apiKey}`;
+
   let lastErr;
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
       const res = await fetchFn(`${ollamaUrl}/api/chat`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(timeoutMs),
       });
@@ -556,6 +562,7 @@ export async function judgeUsability(input, opts = {}) {
  * @param {{
  *   enabled?: boolean,
  *   ollamaUrl?: string,
+ *   apiKey?: string,
  *   model?: string,
  *   timeoutMs?: number,
  *   maxImages?: number,

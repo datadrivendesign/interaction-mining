@@ -240,7 +240,7 @@ test("normalizeJudgeOutput clamps, maps heuristics, sorts issues by severity", (
 test("judgeUsability posts to Ollama with images and parses the JSON reply", async () => {
   const calls = [];
   const fetchFn = async (url, init) => {
-    calls.push({ url, body: JSON.parse(init.body) });
+    calls.push({ url, headers: init.headers, body: JSON.parse(init.body) });
     return {
       ok: true,
       json: async () => ({
@@ -280,6 +280,41 @@ test("judgeUsability posts to Ollama with images and parses the JSON reply", asy
   assert.equal(calls[0].body.format, "json");
   assert.equal(calls[0].body.options.temperature, 0);
   assert.equal(calls[0].body.messages[1].images.length, 4);
+  // No key configured: no Authorization header (a local Ollama needs none).
+  assert.equal(calls[0].headers.Authorization, undefined);
+});
+
+test("judgeUsability sends the API key as a bearer token", async () => {
+  const calls = [];
+  const fetchFn = async (url, init) => {
+    calls.push(init.headers);
+    return {
+      ok: true,
+      json: async () => ({
+        message: {
+          content: JSON.stringify({
+            taskCompleted: "yes",
+            easeOfUse: 5,
+            issues: [],
+          }),
+        },
+      }),
+    };
+  };
+  const artifacts = await readStepArtifacts("/t", STEPS, fakeReadFile());
+  const metrics = computeMetrics({
+    status: "success",
+    steps: STEPS,
+    artifacts,
+    session: null,
+  });
+  await judgeUsability(
+    { task: "t", status: "success", steps: STEPS, artifacts, metrics },
+    { fetchFn, apiKey: "k-123" },
+  );
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].Authorization, "Bearer k-123");
+  assert.equal(calls[0]["Content-Type"], "application/json");
 });
 
 test("judgeUsability retries once and surfaces the last error", async () => {
