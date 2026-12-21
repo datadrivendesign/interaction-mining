@@ -15,7 +15,9 @@ import { diagnoseWdaDown } from "./wda-health.mjs";
  *      serves one session and a new one silently hijacks the old;
  *   2. resolve the labmate's input (bundle id or App Store link) through
  *      Apple's public lookup, which gives the track id the installer needs
- *      and the price (only free apps can be installed unattended);
+ *      and the price (only free apps can be installed unattended). A bundle
+ *      id the store doesn't know (Settings, Safari) runs only if it is
+ *      already on the phone;
  *   3. `dcc apps list` — devicectl's view of what is installed — and, when the
  *      app is missing, `dcc apps install` with a one-app list; devicectl is
  *      re-read afterwards because the installer treats the store button as a
@@ -123,7 +125,13 @@ export async function lookupStoreApp(target, opts = {}) {
       typeof r.bundleId === "string" &&
       typeof r.trackId === "number",
   );
-  if (!hit) throw new Error(`not found on the App Store: ${target.input}`);
+  if (!hit) {
+    const err = new Error(`not found on the App Store: ${target.input}`);
+    // Not a failure by itself: Apple's own apps (Settings, Safari) are not in
+    // the store but are on the phone; the runner checks the phone next.
+    /** @type {any} */ (err).notOnStore = true;
+    throw err;
+  }
   const size = Number(hit.fileSizeBytes);
   return {
     trackId: hit.trackId,
@@ -143,12 +151,25 @@ export async function lookupStoreApp(target, opts = {}) {
  * @returns {Set<string>}
  */
 export function parseInstalledList(stdout) {
-  const ids = new Set();
+  return new Set(parseInstalledApps(stdout).keys());
+}
+
+/**
+ * Bundle id -> display name from `dcc apps list` output; the name falls back
+ * to the bundle id when the list has none.
+ * @param {string} stdout
+ * @returns {Map<string, string>}
+ */
+export function parseInstalledApps(stdout) {
+  const apps = new Map();
   for (const line of String(stdout ?? "").split("\n")) {
-    const id = line.split("\t")[0].trim();
-    if (id !== "") ids.add(id);
+    const cols = line.split("\t");
+    const id = cols[0].trim();
+    if (id === "") continue;
+    const name = (cols[2] ?? "").trim();
+    apps.set(id, name !== "" ? name : id);
   }
-  return ids;
+  return apps;
 }
 
 /**
@@ -295,7 +316,15 @@ export async function runIosJob(job, opts) {
     try {
       app = await lookupStoreApp(target, { fetchFn, country });
     } catch (err) {
-      return fail(err instanceof Error ? err.message : String(err));
+      // A bundle id the store doesn't know may still be on the phone (Apple's
+      // own apps: Settings, Safari, Photos); step 4 decides. A store link the
+      // store doesn't know is just wrong.
+      const notOnStore =
+        /** @type {any} */ (err)?.notOnStore === true &&
+        typeof target.bundleId === "string";
+      if (!notOnStore)
+        return fail(err instanceof Error ? err.message : String(err));
+      app = null;
     }
 
     // 3. WebDriverAgent must be up (the admin starts it with `dcc wda`) and idle.
@@ -328,7 +357,7 @@ export async function runIosJob(job, opts) {
       );
       if (r.code !== 0)
         throw new Error(`could not list the phone's apps: ${failureReason(r)}`);
-      return parseInstalledList(r.stdout);
+      return parseInstalledApps(r.stdout);
     };
     let installed;
     try {
@@ -337,6 +366,17 @@ export async function runIosJob(job, opts) {
       return fail(err instanceof Error ? err.message : String(err));
     }
     let installedByWorker = false;
+
+    if (app === null) {
+      // Not in the App Store: run it only if it is already on the phone.
+      const bundleId = /** @type {string} */ (target.bundleId);
+      const name = installed.get(bundleId);
+      if (name === undefined)
+        return fail(
+          `${bundleId} is not on the App Store and not installed on the lab phone, so it cannot be installed automatically`,
+        );
+      app = { trackId: null, bundleId, name, price: null };
+    }
 
     if (!installed.has(app.bundleId)) {
       if (opts.install === false) {

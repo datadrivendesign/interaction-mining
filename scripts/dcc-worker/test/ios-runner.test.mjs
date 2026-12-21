@@ -5,6 +5,7 @@ import {
   execCapture,
   lastInstallOutcome,
   lookupStoreApp,
+  parseInstalledApps,
   parseInstalledList,
   runIosJob,
   wdaState,
@@ -199,6 +200,15 @@ test("parseInstalledList and lastInstallOutcome read dcc's outputs", () => {
   });
   assert.deepEqual(lastInstallOutcome(text, "com.b.two"), { result: "paid" });
   assert.equal(lastInstallOutcome(text, "com.c.three"), null);
+});
+
+test("parseInstalledApps keeps each app's name, falling back to its bundle id", () => {
+  const apps = parseInstalledApps(
+    "com.apple.Preferences\t26.2\tSettings\ncom.x.noname\t1\t\n\n",
+  );
+  assert.equal(apps.get("com.apple.Preferences"), "Settings");
+  assert.equal(apps.get("com.x.noname"), "com.x.noname");
+  assert.equal(apps.size, 2);
 });
 
 test("wdaState distinguishes unreachable, idle and busy", async () => {
@@ -625,6 +635,73 @@ test("an App Store link resolves by track id and runs the same way", async () =>
   assert.equal(out.status, "success");
   assert.match(fetchFn.urls[0], /lookup\?id=324684580/);
   assert.equal(out.result.app.bundleId, "com.spotify.client");
+});
+
+test("an Apple app the store doesn't know runs when it is on the phone", async () => {
+  const spawnFn = fakeSpawn((cmd, args) => {
+    if (cmd === "pgrep") return { code: 1 };
+    if (args?.[2] === "list")
+      return {
+        code: 0,
+        stdout:
+          "com.apple.Preferences\t26.2\tSettings\ncom.other.app\t1\tOther\n",
+      };
+    return { code: 0 };
+  });
+  const out = await runIosJob(
+    { ...JOB, targetInput: "com.apple.Preferences", description: "dark mode" },
+    baseOpts({ spawnFn, fetchFn: fakeFetch({ lookup: [] }), fs: fakeFs() }),
+  );
+
+  assert.equal(out.status, "success");
+  assert.deepEqual(out.result.app, {
+    platform: "ios",
+    bundleId: "com.apple.Preferences",
+    name: "Settings",
+    trackId: null,
+    installedByWorker: false,
+  });
+  assert.equal(spawnFn.calls.some(isInstallCall), false);
+  const run = spawnFn.calls.find(isRunCall);
+  assert.ok(run.args.includes("com.apple.Preferences"));
+  assert.ok(run.args.includes("Settings"));
+});
+
+test("a bundle id neither in the store nor on the phone fails without installing", async () => {
+  const spawnFn = fakeSpawn((cmd, args) => {
+    if (cmd === "pgrep") return { code: 1 };
+    if (args?.[2] === "list")
+      return { code: 0, stdout: "com.other.app\t1\tOther\n" };
+    return { code: 0 };
+  });
+  const fs = fakeFs();
+  const out = await runIosJob(
+    { ...JOB, targetInput: "com.nope.app" },
+    baseOpts({ spawnFn, fetchFn: fakeFetch({ lookup: [] }), fs }),
+  );
+
+  assert.equal(out.status, "error");
+  assert.match(
+    out.error,
+    /com\.nope\.app is not on the App Store and not installed on the lab phone/,
+  );
+  assert.equal(spawnFn.calls.some(isInstallCall), false);
+  assert.equal(spawnFn.calls.some(isRunCall), false);
+  assert.equal(fs.files.has("/locks/phone.lock"), false);
+});
+
+test("an App Store link the store doesn't know still fails at the lookup", async () => {
+  const spawnFn = fakeSpawn((cmd) =>
+    cmd === "pgrep" ? { code: 1 } : { code: 0 },
+  );
+  const out = await runIosJob(
+    { ...JOB, targetInput: "https://apps.apple.com/us/app/nope/id999999999" },
+    baseOpts({ spawnFn, fetchFn: fakeFetch({ lookup: [] }), fs: fakeFs() }),
+  );
+
+  assert.equal(out.status, "error");
+  assert.match(out.error, /not found on the App Store/);
+  assert.equal(spawnFn.calls.some(isListCall), false);
 });
 
 test("without a configured phone the runner refuses iOS jobs", async () => {
