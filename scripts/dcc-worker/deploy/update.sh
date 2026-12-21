@@ -10,6 +10,11 @@
 # account and nobody else may write to it.
 set -eu
 
+# The same PATH as dcc-update.plist, so a run by hand through sudo (which keeps
+# the caller's PATH) still finds this account's Node 22 and corepack.
+PATH="$HOME/node22/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH
+
 ENV_FILE="${DCC_UPDATE_ENV_FILE:-$HOME/.config/agent-runs-worker/update.env}"
 
 if [ ! -f "$ENV_FILE" ]; then
