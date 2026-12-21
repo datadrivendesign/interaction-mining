@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The dcc updater as a LaunchDaemon: every 5 minutes, and once at boot, it
+  asks the dcc repository whether the followed branch has a new commit. If so
+  it builds that commit in a folder of its own, checks it, and points
+  /Users/agentruns/dcc at it (update-dcc.mjs). Runs as the standard account
+  `agentruns`, like the worker; it never restarts the worker.
+  Install as /Library/LaunchDaemons/local.agent-runs-dcc-update.plist
+  (root:wheel, 644). No secrets here.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>local.agent-runs-dcc-update</string>
+  <key>UserName</key>
+  <string>agentruns</string>
+  <key>GroupName</key>
+  <string>staff</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/agentruns/app/dcc-worker/deploy/update.sh</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/agentruns</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key>
+    <string>/Users/agentruns</string>
+    <key>PATH</key>
+    <string>/Users/agentruns/node22/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <!-- One check every 5 minutes. launchd never starts a second one while a
+       build is still going, and the script holds its own lock as well. -->
+  <key>StartInterval</key>
+  <integer>300</integer>
+  <!-- A build is background work: it must not slow a run in progress. -->
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>LowPriorityIO</key>
+  <true/>
+  <key>Nice</key>
+  <integer>10</integer>
+  <key>StandardOutPath</key>
+  <string>/Users/agentruns/logs/dcc-update.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/agentruns/logs/dcc-update.log</string>
+</dict>
+</plist>
