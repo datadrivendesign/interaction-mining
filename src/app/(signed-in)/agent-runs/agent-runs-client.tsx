@@ -20,6 +20,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 import { createAgentRun } from "@/lib/actions";
 import { TargetKind } from "@/lib/agent-run-target";
+import { AppSearchBox } from "./app-search-box";
 
 const DESCRIPTION_MAX_LENGTH = 200;
 
@@ -49,7 +50,7 @@ const TARGET_KINDS: Array<{
     label: "Bundle id or App Store link",
     placeholder:
       "e.g. com.spotify.client or https://apps.apple.com/us/app/id324684580",
-    hint: "Runs on the lab iPhone. If the app is not installed there yet, it is installed from the App Store first (free apps only).",
+    hint: "Runs on an iPhone. If the app is not installed there yet, it is installed from the App Store first (free apps only). Not in the search? Type the bundle id: apps already on the phone, like Settings, work too.",
   },
   {
     kind: TargetKind.ANDROID,
@@ -165,6 +166,16 @@ export default function AgentRunsClient() {
                 ))}
               </ToggleGroup>
             </div>
+
+            {targetKind !== TargetKind.WEBSITE && (
+              <AppSearchBox
+                // A fresh search box per platform: no stale results.
+                key={targetKind}
+                os={targetKind === TargetKind.IOS ? "ios" : "android"}
+                disabled={isSubmitting}
+                onPick={setTargetInput}
+              />
+            )}
 
             <div className="space-y-2">
               <Label htmlFor="targetInput" className="font-bold">
