@@ -14,6 +14,7 @@ import "server-only";
 import {
   ListObjectsV2Command,
   DeleteObjectCommand,
+  DeleteObjectsCommand,
   CopyObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
@@ -295,6 +296,27 @@ export async function listKeys(prefix: string): Promise<string[]> {
     token = res.IsTruncated ? res.NextContinuationToken : undefined;
   } while (token);
   return keys;
+}
+
+/**
+ * Deletes keys from the upload bucket, 1,000 per request (S3's limit).
+ * Returns the keys S3 reported it could not delete; throws on request errors.
+ */
+export async function deleteKeys(keys: string[]): Promise<string[]> {
+  const failed: string[] = [];
+  for (let i = 0; i < keys.length; i += 1000) {
+    const batch = keys.slice(i, i + 1000);
+    const res = await s3.send(
+      new DeleteObjectsCommand({
+        Bucket: bucket(),
+        Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true },
+      }),
+    );
+    for (const err of res.Errors ?? []) {
+      if (err.Key) failed.push(err.Key);
+    }
+  }
+  return failed;
 }
 
 /** Writes a JSON document to the upload bucket. Throws on S3 errors. */

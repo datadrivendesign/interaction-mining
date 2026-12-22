@@ -19,8 +19,14 @@ import {
 import { COLUMN_QUERY_STATUSES } from "./components/config";
 import { ProfileCard } from "./components/profile-card";
 import { AgentRunList } from "./components/agent-run-list";
+import { DashboardTabs } from "./components/dashboard-tabs";
+import { parseDashboardView } from "./components/dashboard-view";
 
-export default async function Page() {
+export default async function Page({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const session = await auth();
 
   if (!session?.user) {
@@ -28,6 +34,8 @@ export default async function Page() {
   }
 
   const user = session.user as User;
+  const labMember = isLabMember(session);
+  const view = parseDashboardView((await searchParams)?.view);
 
   const [
     captureCountsData,
@@ -56,7 +64,7 @@ export default async function Page() {
       includes: { app: true, task: true },
     }),
     // Agent runs are lab-only: everyone else gets no agent-run card and no query.
-    isLabMember(session)
+    labMember
       ? getAgentRunsForUser(user.id)
       : Promise.resolve({ ok: true as const, message: "", data: [] }),
   ]);
@@ -130,6 +138,18 @@ export default async function Page() {
     [CaptureStatus.REVIEWING]: reviewingCapturesPaginatedData.data,
   };
 
+  // Lab members switch between these and their agent runs; everyone else
+  // sees only these, as before.
+  const captureColumns =
+    totalCaptures > 0 ? (
+      <CaptureCardColumns
+        userId={user.id}
+        initialCapturesByStatus={initialCapturesByStatus}
+      />
+    ) : (
+      <NoCapturesCard />
+    );
+
   return (
     <main className="flex min-h-dvh w-full grow flex-col items-center justify-start bg-neutral-50 dark:bg-neutral-950">
       <div className="flex w-full max-w-screen-2xl flex-col gap-6 p-4 sm:p-6 lg:flex-row">
@@ -163,15 +183,18 @@ export default async function Page() {
             </div>
           </div>
 
-          <AgentRunList agentRuns={agentRunsData.data} />
-
-          {totalCaptures > 0 ? (
-            <CaptureCardColumns
-              userId={user.id}
-              initialCapturesByStatus={initialCapturesByStatus}
+          {labMember ? (
+            <DashboardTabs
+              initialView={view}
+              captureCount={
+                createdCaptures + processingCaptures + reviewingCaptures
+              }
+              agentRunCount={agentRunsData.data.length}
+              captures={captureColumns}
+              agentRuns={<AgentRunList agentRuns={agentRunsData.data} />}
             />
           ) : (
-            <NoCapturesCard />
+            captureColumns
           )}
         </section>
       </div>

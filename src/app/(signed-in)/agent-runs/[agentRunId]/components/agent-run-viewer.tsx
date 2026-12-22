@@ -26,6 +26,7 @@ import {
   Brain,
   ImageIcon,
   Gauge,
+  Trash2,
 } from "lucide-react";
 import type {
   AgentRun,
@@ -33,7 +34,8 @@ import type {
   AgentRunStep,
   AgentRunStepAction,
 } from "@/lib/actions/agent-run";
-import { stopAgentRun } from "@/lib/actions/agent-run";
+import { deleteAgentRun, stopAgentRun } from "@/lib/actions/agent-run";
+import { isDeletable } from "@/lib/agent-runs/list";
 import { isStoppable, isStopped } from "@/lib/agent-runs/stop";
 import { Button } from "@/components/ui/button";
 import {
@@ -139,6 +141,84 @@ function StopRunButton({ agentRunId }: { agentRunId: string }) {
           >
             {isStopping && <Loader2 className="size-4 animate-spin" />}
             {isStopping ? "Stopping…" : "Stop run"}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/**
+ * Deletes a queued, failed or stopped run after a confirmation, then goes
+ * back to the dashboard's agent runs. Disabled while the request is out.
+ */
+function DeleteRunButton({ agentRunId }: { agentRunId: string }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleDelete = async () => {
+    setIsDeleting(true);
+    setError(null);
+    try {
+      const result = await deleteAgentRun(agentRunId);
+      if (result.ok) {
+        router.push("/dashboard?view=agent-runs");
+        router.refresh();
+        return; // stay disabled while the page changes
+      }
+      setError(result.message);
+      router.refresh();
+    } catch {
+      setError(
+        "Could not delete the run. Check your connection and try again.",
+      );
+    }
+    setIsDeleting(false);
+  };
+
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (isDeleting) return;
+        setOpen(next);
+        if (next) setError(null);
+      }}
+    >
+      <AlertDialogTrigger asChild>
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-8 gap-1 border-rose-500/30 text-xs text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 dark:text-rose-400"
+        >
+          <Trash2 className="size-3.5" />
+          Delete run
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete this run?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Its steps and screenshots are removed too. This cannot be undone.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        {error && (
+          <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">
+            {error}
+          </p>
+        )}
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={isDeleting}>Keep it</AlertDialogCancel>
+          <Button
+            variant="destructive"
+            onClick={handleDelete}
+            disabled={isDeleting}
+            className="gap-1.5"
+          >
+            {isDeleting && <Loader2 className="size-4 animate-spin" />}
+            {isDeleting ? "Deleting…" : "Delete run"}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -398,7 +478,7 @@ export function AgentRunViewer({
       <div className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
           <Link
-            href="/dashboard"
+            href="/dashboard?view=agent-runs"
             className="group inline-flex items-center text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
             <ArrowLeft className="mr-1.5 size-4 transition-transform group-hover:-translate-x-0.5" />
@@ -418,6 +498,9 @@ export function AgentRunViewer({
             )}
             {canStop && isStoppable(agentRun.status) && (
               <StopRunButton agentRunId={agentRun.id} />
+            )}
+            {canStop && isDeletable(agentRun) && (
+              <DeleteRunButton agentRunId={agentRun.id} />
             )}
             <Button
               variant="outline"

@@ -7,15 +7,23 @@ import { prisma } from "@/lib/prisma";
 import { Platform } from "@/lib/utils";
 import { TargetKind, isIosTarget, isWebsiteUrl } from "@/lib/agent-run-target";
 import {
+  deleteKeys,
   generateSignedCloudFrontURL,
   getJson,
+  listKeys,
 } from "@/lib/aws/s3/server-internal";
 import {
   isStepScreenshotKey,
   liveSteps,
   progressKey,
   resultKey,
+  runPrefix,
 } from "@/lib/agent-runs/worker-protocol";
+import {
+  AGENT_RUN_LIST_LIMIT,
+  DELETABLE_STATUSES,
+  isDeletable,
+} from "@/lib/agent-runs/list";
 import {
   STOPPED_OUTCOME,
   isStoppable,
@@ -375,6 +383,8 @@ export async function getAgentRunsForUser(
       where: { userId },
       include: { app: true },
       orderBy: { id: "desc" },
+      // The newest runs only: the dashboard says so when the limit is hit.
+      take: AGENT_RUN_LIST_LIMIT,
     });
     return {
       ok: true,
@@ -616,4 +626,92 @@ export async function stopAgentRun(
       data: null,
     };
   }
+}
+
+/**
+ * Deletes a queued, failed or stopped run: the row, then its files in the
+ * upload bucket (screenshots, progress.json, result.json). Running runs must
+ * be stopped first and completed runs are kept (see isDeletable). The worker
+ * Mac's own trace copy stays; the app cannot reach it.
+ */
+export async function deleteAgentRun(
+  agentRunId: string,
+): Promise<ActionPayload<{ deleted: true }>> {
+  const id = objectIdSchema.safeParse(agentRunId);
+  if (!id.success) {
+    return { ok: false, message: "Invalid agent run ID.", data: null };
+  }
+
+  const session = await requireAuth();
+  if (!session?.user?.id) {
+    return { ok: false, message: "User not authenticated.", data: null };
+  }
+  if (!isLabMember(session)) {
+    return roleDenied("Agent runs are open to lab members only.");
+  }
+
+  try {
+    const run = await prisma.agentRun.findUnique({
+      where: { id: id.data },
+      select: { userId: true, status: true, outcome: true },
+    });
+    if (!run) {
+      return {
+        ok: false,
+        message: "This run was already deleted.",
+        data: null,
+      };
+    }
+    if (run.userId !== session.user.id && !isAdmin(session)) {
+      return { ok: false, message: "Unauthorized.", data: null };
+    }
+    if (!isDeletable(run)) {
+      return {
+        ok: false,
+        message:
+          run.status === "RUNNING"
+            ? "This run is still running. Stop it first, then delete it."
+            : "Completed runs are kept and cannot be deleted.",
+        data: null,
+      };
+    }
+
+    // Atomic guard: a worker may claim a queued run between the read and
+    // this write; then nothing is deleted.
+    const { count } = await prisma.agentRun.deleteMany({
+      where: { id: id.data, status: { in: [...DELETABLE_STATUSES] } },
+    });
+    if (count === 0) {
+      return {
+        ok: false,
+        message: "This run just started. Stop it first, then delete it.",
+        data: null,
+      };
+    }
+  } catch (error) {
+    console.error(`Deleting agent run ${id.data} failed:`, error);
+    return {
+      ok: false,
+      message: "Could not delete the run. Try again.",
+      data: null,
+    };
+  }
+
+  // The row is gone, so no worker can get upload URLs for it any more. File
+  // cleanup failing does not undo the delete; the leftover keys are logged.
+  try {
+    const keys = await listKeys(runPrefix(id.data));
+    const failed = keys.length > 0 ? await deleteKeys(keys) : [];
+    if (failed.length > 0) {
+      console.error(
+        `Agent run ${id.data} deleted; ${failed.length} of its files were not: ${failed.join(", ")}`,
+      );
+    }
+  } catch (error) {
+    console.error(
+      `Agent run ${id.data} deleted; removing its files under ${runPrefix(id.data)} failed:`,
+      error,
+    );
+  }
+  return { ok: true, message: "Run deleted.", data: { deleted: true } };
 }
