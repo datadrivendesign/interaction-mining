@@ -2,6 +2,9 @@ import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
+// The Ollama model the qwen brain uses when DCC_BRAIN_MODEL is unset.
+export const DEFAULT_BRAIN_MODEL = "qwen3.8:27b";
+
 /**
  * @typedef {{kind: "web"} | {kind: "ios", udid: string, wdaUrl: string}} RunTarget
  */
@@ -18,7 +21,7 @@ import path from "node:path";
 export function buildRunArgs(job, opts, traceDir) {
   const maxSteps = opts.maxSteps ?? 12;
   const maxMs = opts.maxMs ?? 600000;
-  const model = opts.model ?? "qwen3.8:27b";
+  const model = opts.model ?? DEFAULT_BRAIN_MODEL;
   const target = opts.target ?? { kind: "web" };
   const where =
     target.kind === "ios"

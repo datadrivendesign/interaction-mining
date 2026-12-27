@@ -1,6 +1,7 @@
 import { isRetryable } from "./api.mjs";
 import { targetProblem } from "./target.mjs";
 import { createProgressReporter } from "./progress.mjs";
+import { FIRST_RETRY_MS, MAX_RETRY_MS } from "./brain-health.mjs";
 
 /**
  * The worker loop: claim a run, keep its lease alive while dcc works, upload
@@ -256,6 +257,8 @@ export async function processJob(job, deps) {
  */
 export async function runWorkerLoop(deps) {
   let errorDelay = ERROR_BACKOFF_MS;
+  let brainDelay = FIRST_RETRY_MS;
+  let brainDown = false;
   while (!deps.shutdown.aborted) {
     let job;
     try {
@@ -277,6 +280,35 @@ export async function runWorkerLoop(deps) {
     deps.log(
       `run ${job.agentRunId} claimed (attempt ${job.attempt}): ${job.targetInput}`,
     );
+    // Probed only once there is a run to do, so an idle worker leaves the
+    // server alone. A release doesn't spend one of the run's attempts.
+    if (deps.checkBrain) {
+      const health = await deps.checkBrain();
+      if (!health.ok) {
+        const why = `the brain's model server is not answering (${health.why})`;
+        deps.log(
+          `run ${job.agentRunId}: ${brainDown ? "brain still down" : "brain down"}, handing the run back (${health.why}); checking again in ${brainDelay / 1000}s`,
+        );
+        brainDown = true;
+        try {
+          await withRetry(
+            () => deps.api.release(job.agentRunId, job.leaseId, why),
+            { sleep: deps.sleep },
+          );
+        } catch (err) {
+          // The lease runs out and the app hands the run out again.
+          deps.log(
+            `run ${job.agentRunId}: release failed (${err instanceof Error ? err.message : String(err)})`,
+          );
+        }
+        await deps.sleep(brainDelay);
+        brainDelay = Math.min(brainDelay * 2, MAX_RETRY_MS);
+        continue;
+      }
+      if (brainDown) deps.log("brain answering again");
+      brainDown = false;
+      brainDelay = FIRST_RETRY_MS;
+    }
     try {
       const outcome = await processJob(job, deps);
       deps.log(`run ${job.agentRunId}: ${outcome}`);

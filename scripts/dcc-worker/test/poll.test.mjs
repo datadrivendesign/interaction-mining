@@ -347,6 +347,74 @@ test("the loop idles on 204, backs off on errors and stops on shutdown", async (
   assert.deepEqual(sleeps, [5_000, 10_000, 10_000]);
 });
 
+test("the loop hands a run back while the brain is down, and runs it once it answers", async () => {
+  const shutdown = new AbortController();
+  const sleeps = [];
+  const lines = [];
+  const health = [
+    { ok: false, why: "it answered with no text" },
+    { ok: false, why: "HTTP 500" },
+    { ok: true },
+  ];
+  let claims = 0;
+  let ran = 0;
+  const api = fakeApi({
+    claim: async () => {
+      claims++;
+      if (claims === 4) {
+        shutdown.abort();
+        return null;
+      }
+      return job;
+    },
+  });
+  await runWorkerLoop(
+    deps(
+      api,
+      async () => {
+        ran++;
+        return { status: "success" };
+      },
+      {
+        shutdown: shutdown.signal,
+        sleep: async (ms) => sleeps.push(ms),
+        log: (line) => lines.push(line),
+        checkBrain: async () => health.shift(),
+      },
+    ),
+  );
+  const releases = api.calls.filter((c) => c[0] === "release");
+  assert.equal(releases.length, 2);
+  assert.match(
+    releases[0][3],
+    /model server is not answering \(it answered with no text\)/,
+  );
+  assert.deepEqual(sleeps.slice(0, 2), [30_000, 60_000]);
+  assert.ok(lines.some((l) => /brain down, handing the run back/.test(l)));
+  assert.ok(lines.some((l) => /brain still down/.test(l)));
+  assert.ok(lines.includes("brain answering again"));
+  assert.equal(ran, 1);
+});
+
+test("an idle worker never probes the brain", async () => {
+  const shutdown = new AbortController();
+  let claims = 0;
+  let probes = 0;
+  const api = fakeApi({
+    claim: async () => {
+      if (++claims === 3) shutdown.abort();
+      return null;
+    },
+  });
+  await runWorkerLoop(
+    deps(api, async () => ({ status: "success" }), {
+      shutdown: shutdown.signal,
+      checkBrain: async () => (probes++, { ok: true }),
+    }),
+  );
+  assert.equal(probes, 0);
+});
+
 test("end to end: a real dcc process (faked) runs, uploads and completes; the trace stays on disk", async () => {
   const traceRoot = await mkdtemp(path.join(os.tmpdir(), "dcc-worker-test-"));
   try {

@@ -1,4 +1,5 @@
-import { runJob } from "./job-runner.mjs";
+import { DEFAULT_BRAIN_MODEL, runJob } from "./job-runner.mjs";
+import { probeBrain } from "./brain-health.mjs";
 import { runIosJob } from "./ios-runner.mjs";
 import { classifyTarget } from "./target.mjs";
 import { assessUsability } from "./usability.mjs";
@@ -183,8 +184,18 @@ if (iosEnabled) {
   setInterval(checkWdaExpiry, WDA_EXPIRY_CHECK_MS).unref();
 }
 
+// A claimed run is handed back while the brain's server can't answer a
+// short chat.
+const checkBrain = () =>
+  probeBrain({
+    url: OLLAMA_URL,
+    model: DCC_BRAIN_MODEL ?? DEFAULT_BRAIN_MODEL,
+    ...(OLLAMA_API_KEY ? { apiKey: OLLAMA_API_KEY } : {}),
+  });
+
 await runWorkerLoop({
   api,
+  checkBrain,
   runAndAssess,
   ios: iosEnabled,
   sleep,
