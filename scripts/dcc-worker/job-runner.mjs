@@ -94,15 +94,22 @@ export async function runJob(job, opts) {
   // Lets the caller watch the steps dcc writes there while it runs.
   opts.onTraceDir?.(traceDir);
 
-  await new Promise((resolve) => {
+  // dcc's stderr still reaches the worker log; its tail is kept to explain a
+  // run that ends before writing result.json (an option dcc refused, a crash).
+  let stderrTail = "";
+  const exitCode = await new Promise((resolve) => {
     // An aborted signal (the worker lost its lease or is shutting down) kills
     // dcc; whatever it wrote so far stays in traceDir.
     const child = spawnFn("node", args, {
-      stdio: "inherit",
+      stdio: ["inherit", "inherit", "pipe"],
       ...(opts.signal ? { signal: opts.signal } : {}),
     });
-    child.on("exit", () => resolve());
-    child.on("error", () => resolve());
+    child.stderr?.on("data", (chunk) => {
+      process.stderr.write(chunk);
+      stderrTail = (stderrTail + chunk.toString()).slice(-2000);
+    });
+    child.on("exit", (code) => resolve(code));
+    child.on("error", () => resolve(null));
   });
 
   try {
@@ -157,9 +164,18 @@ export async function runJob(job, opts) {
       result,
     };
   } catch (err) {
+    const said = stderrTail
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line !== "")
+      .slice(-3)
+      .join(" / ");
     return {
       status: "error",
-      error: `failed to read result.json: ${err instanceof Error ? err.message : String(err)}`,
+      error:
+        exitCode !== 0 && said !== ""
+          ? `dcc exited ${exitCode ?? "abnormally"} without a result: ${said}`
+          : `failed to read result.json: ${err instanceof Error ? err.message : String(err)}`,
       traceDir,
     };
   }

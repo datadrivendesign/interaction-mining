@@ -72,6 +72,49 @@ test("runJob spawns dcc with the expected args and returns the parsed result", a
   ]);
 });
 
+test("runJob reports what dcc said when it exits before writing result.json", async () => {
+  const spawnFn = (...args) => {
+    const child = new EventEmitter();
+    child.stderr = new EventEmitter();
+    queueMicrotask(() => {
+      child.stderr.emit("data", Buffer.from("run: --goal requires a value\n"));
+      child.stderr.emit(
+        "data",
+        Buffer.from("  `dcc --help` lists every option.\n"),
+      );
+      child.emit("exit", 1);
+    });
+    return child;
+  };
+  const readFileFn = async () => {
+    throw new Error("ENOENT: no such file");
+  };
+  const write = process.stderr.write;
+  process.stderr.write = () => true;
+  try {
+    const result = await runJob(
+      {
+        agentRunId: "req-9",
+        targetInput: "https://example.com",
+        description: "",
+      },
+      {
+        dccCliPath: "/dcc/cli/dist/cli.js",
+        traceRoot: "/traces",
+        spawnFn,
+        readFileFn,
+      },
+    );
+    assert.equal(result.status, "error");
+    assert.equal(
+      result.error,
+      "dcc exited 1 without a result: run: --goal requires a value / `dcc --help` lists every option.",
+    );
+  } finally {
+    process.stderr.write = write;
+  }
+});
+
 test("runJob returns status error when result.json is missing", async () => {
   const spawnFn = fakeSpawn();
   const readFileFn = async () => {
