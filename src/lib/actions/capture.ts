@@ -18,6 +18,10 @@ import {
   updateCaptureRecord,
 } from "./capture-internal";
 import { isAdmin } from "@/lib/auth/roles";
+import {
+  captureDeleteDecision,
+  reviewedDeleteWarning,
+} from "@/lib/utils/capture-delete";
 
 export type ListedFiles = {
   fileKey: string;
@@ -761,7 +765,28 @@ export async function createCaptureTask({
  * @param captureId Id of the capture to delete.
  * @returns ActionPayload of deleted capture and task.
  */
-export async function deleteCaptureTask(captureId: string) {
+/**
+ * What the dashboard gets back from a delete. `needsConfirm` is set when an
+ * admin asks to delete a capture that has review records: nothing was deleted,
+ * and the same call with `deleteReviews: true` deletes the capture and them.
+ */
+export type DeleteCaptureTaskResult =
+  | ActionPayload<Prisma.CaptureGetPayload<object>>
+  | {
+      ok: false;
+      message: string;
+      data: null;
+      needsConfirm: { reviewCount: number };
+    };
+
+export async function deleteCaptureTask(
+  captureId: string,
+  options: { deleteReviews?: boolean } = {},
+): Promise<DeleteCaptureTaskResult> {
+  const parsedId = captureIdSchema.safeParse(captureId);
+  if (!parsedId.success) {
+    return { ok: false, message: "Invalid capture id.", data: null };
+  }
   try {
     const session = await requireAuth();
     if (!session || !session.user || !session.user.id) {
@@ -769,23 +794,46 @@ export async function deleteCaptureTask(captureId: string) {
     }
 
     const findCapture = await prisma.capture.findUnique({
-      where: { id: captureId },
+      where: { id: parsedId.data },
     });
-    // error cases if capture not found or user not authorized
     if (!findCapture) {
       return { ok: false, message: "Capture not found.", data: null };
     }
-    if (findCapture.userId !== session.user.id) {
-      return { ok: false, message: "User not authorized.", data: null };
+    // A review record points at its capture, so a reviewed capture cannot be
+    // deleted while its reviews exist. See captureDeleteDecision for the rule.
+    const reviewCount = await prisma.captureReview.count({
+      where: { captureId: parsedId.data },
+    });
+    const decision = captureDeleteDecision({
+      isOwner: findCapture.userId === session.user.id,
+      isAdmin: isAdmin(session),
+      reviewCount,
+      confirmedDeleteReviews: options.deleteReviews === true,
+    });
+    if (decision.kind === "refuse") {
+      return { ok: false, message: decision.message, data: null };
     }
-    // delete capture and task
+    if (decision.kind === "confirm") {
+      return {
+        ok: false,
+        message: reviewedDeleteWarning(decision.reviewCount),
+        data: null,
+        needsConfirm: { reviewCount: decision.reviewCount },
+      };
+    }
+    // No cascading deletes: remove the reviews first, then the capture, then
+    // its task.
+    if (decision.deleteReviews) {
+      await prisma.captureReview.deleteMany({
+        where: { captureId: parsedId.data },
+      });
+    }
     const deleteCapture = await prisma.capture.delete({
-      where: { id: captureId },
+      where: { id: parsedId.data },
     });
     await prisma.task.delete({
       where: { id: deleteCapture.taskId },
     });
-    // return deleted capture metadata
     return {
       ok: true,
       message: "Capture and task deleted.",
