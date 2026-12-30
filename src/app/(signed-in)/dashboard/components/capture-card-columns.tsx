@@ -10,6 +10,16 @@ import { toast } from "sonner";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 import {
   CapturesPaginatedOutput,
@@ -189,6 +199,11 @@ export function CaptureCardColumns({
 }) {
   const router = useRouter();
   const [deletingIds, setDeletingIds] = useState<Set<string>>(() => new Set());
+  // Set while an admin is asked to confirm deleting a capture with reviews.
+  const [reviewedDelete, setReviewedDelete] = useState<{
+    id: string;
+    message: string;
+  } | null>(null);
   const [columns, setColumns] = useState<ColumnsState>(() => {
     const entries = Object.entries(initialCapturesByStatus).map(([k, v]) => [
       k as NonApprovedStatus,
@@ -286,13 +301,16 @@ export function CaptureCardColumns({
     }));
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (
+    id: string,
+    options: { deleteReviews?: boolean } = {},
+  ) => {
     if (deletingIds.has(id)) {
       return;
     }
 
     setDeletingIds((prev) => new Set(prev).add(id));
-    const result = await deleteCaptureTask(id);
+    const result = await deleteCaptureTask(id, options);
 
     if (!result.ok) {
       setDeletingIds((prev) => {
@@ -300,6 +318,11 @@ export function CaptureCardColumns({
         next.delete(id);
         return next;
       });
+      // An admin deleting a reviewed capture is asked to confirm first.
+      if ("needsConfirm" in result) {
+        setReviewedDelete({ id, message: result.message });
+        return;
+      }
       toast.error(result.message || "Failed to delete capture.");
       return;
     }
@@ -328,32 +351,63 @@ export function CaptureCardColumns({
   };
 
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.2fr)_minmax(0,0.95fr)]">
-      {VISIBLE_CAPTURE_STATUSES.map((status) => {
-        const config = statusConfig[status];
-        const column = columns[status];
-        return (
-          <CaptureColumn
-            key={status}
-            status={status}
-            config={config}
-            columnData={column}
-            handleLoadMore={handleLoadMore}
-            onDelete={(id) => handleDelete(id)}
-            deletingIds={deletingIds}
-            filters={
-              status === CaptureStatus.REVIEWING ? (
-                <ReviewFilterChips
-                  value={reviewFilter}
-                  disabled={column.loading}
-                  onChange={(next) => void handleReviewFilterChange(next)}
-                />
-              ) : undefined
-            }
-          />
-        );
-      })}
-    </div>
+    <>
+      <AlertDialog
+        open={reviewedDelete !== null}
+        onOpenChange={(open) => {
+          if (!open) setReviewedDelete(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete a reviewed capture?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {reviewedDelete?.message}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const pending = reviewedDelete;
+                setReviewedDelete(null);
+                if (pending) {
+                  void handleDelete(pending.id, { deleteReviews: true });
+                }
+              }}
+            >
+              Delete capture and reviews
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.2fr)_minmax(0,0.95fr)]">
+        {VISIBLE_CAPTURE_STATUSES.map((status) => {
+          const config = statusConfig[status];
+          const column = columns[status];
+          return (
+            <CaptureColumn
+              key={status}
+              status={status}
+              config={config}
+              columnData={column}
+              handleLoadMore={handleLoadMore}
+              onDelete={(id) => handleDelete(id)}
+              deletingIds={deletingIds}
+              filters={
+                status === CaptureStatus.REVIEWING ? (
+                  <ReviewFilterChips
+                    value={reviewFilter}
+                    disabled={column.loading}
+                    onChange={(next) => void handleReviewFilterChange(next)}
+                  />
+                ) : undefined
+              }
+            />
+          );
+        })}
+      </div>
+    </>
   );
 }
 
